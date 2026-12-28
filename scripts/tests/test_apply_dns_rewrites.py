@@ -34,21 +34,56 @@ class ApplyDnsRewritesTests(unittest.TestCase):
         self.assertEqual(target, "10.0.0.1")
         self.assertEqual(
             hosts,
-            ["*.home.example.com", "sonarr.home.example.com", "radarr"],
+            [
+                ("*.home.example.com", None),
+                ("sonarr.home.example.com", None),
+                ("radarr", None),
+            ],
+        )
+
+    def test_parse_desired_with_per_host_answer(self) -> None:
+        text = (
+            "domain: home.example.com\n"
+            "target: 10.0.0.1\n"
+            "rewrites:\n"
+            "  - \"*.home.example.com\"\n"
+            "  - domain: deployer.home.example.com\n"
+            "    answer: 10.0.0.5\n"
+            "  - sonarr\n"
+        )
+        _domain, _target, hosts = parse_desired(text)
+        self.assertEqual(
+            hosts,
+            [
+                ("*.home.example.com", None),
+                ("deployer.home.example.com", "10.0.0.5"),
+                ("sonarr", None),
+            ],
         )
 
     def test_render_wildcard_fqdn(self) -> None:
         block = render_rewrites(
             "home.example.com",
             "10.0.0.1",
-            ["*.home.example.com", "sonarr"],
+            [("*.home.example.com", None), ("sonarr", None)],
         )
         self.assertIn('domain: "*.home.example.com"', block)
         self.assertIn("domain: sonarr.home.example.com", block)
         self.assertNotIn("domain: *.home.example.com\n", block)
 
+    def test_render_per_host_answer(self) -> None:
+        block = render_rewrites(
+            "home.example.com",
+            "10.0.0.1",
+            [("deployer.home.example.com", "10.0.0.5"), ("sonarr", None)],
+        )
+        self.assertIn("domain: deployer.home.example.com", block)
+        self.assertIn("answer: 10.0.0.5", block)
+        self.assertIn("domain: sonarr.home.example.com", block)
+        self.assertIn("answer: 10.0.0.1", block)
+
     def test_render_and_replace_filtering_block(self) -> None:
-        block = render_rewrites("home.example.com", "10.0.0.1", ["sonarr"])
+        block = render_rewrites("home.example.com", "10.0.0.1", [("sonarr", None)])
         config = (
             "filtering:\n"
             "  blocking_mode: default\n"
@@ -61,6 +96,29 @@ class ApplyDnsRewritesTests(unittest.TestCase):
         self.assertIn("answer: 10.0.0.1", updated)
         self.assertIn("enabled: true", updated)
         self.assertNotIn("rewrites: []", updated)
+
+    def test_replace_existing_block_keeps_next_key_on_own_line(self) -> None:
+        existing = render_rewrites(
+            "home.example.com",
+            "10.0.0.1",
+            [("sonarr", None)],
+        )
+        config = (
+            "filtering:\n"
+            "  blocking_mode: default\n"
+            f"{existing}"
+            "  safe_fs_patterns:\n"
+            "    - /opt/AdGuardHome/userfilters/*\n"
+        )
+        new_block = render_rewrites(
+            "home.example.com",
+            "10.0.0.1",
+            [("sonarr", None), ("deployer.home.example.com", "10.0.0.5")],
+        )
+        updated = replace_filtering_rewrites_block(config, new_block)
+        self.assertIn("\n  safe_fs_patterns:\n", updated)
+        self.assertNotIn("enabled: true  safe_fs_patterns:", updated)
+        self.assertIn("domain: deployer.home.example.com", updated)
 
 
 if __name__ == "__main__":
