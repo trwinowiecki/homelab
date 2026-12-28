@@ -193,7 +193,12 @@ def merge_state(env: dict[str, str]) -> None:
 
 
 def remember_secret(env: dict[str, str], env_file: Path, name: str, value: str) -> None:
-    upsert_env_key(env_file, name, value)
+    # jellyfin/.env lives on CIFS and is often not writable from unprivileged CT 104.
+    # The SSD state file is the durable copy across deploys.
+    try:
+        upsert_env_key(env_file, name, value)
+    except OSError as exc:
+        print(f"WARN: could not write {name} to {env_file}: {exc}")
     path = state_path(env)
     path.parent.mkdir(parents=True, exist_ok=True)
     upsert_env_key(path, name, value)
@@ -275,6 +280,39 @@ def installed_plugin_guids(env: dict[str, str]) -> set[str]:
             if guid:
                 guids.add(normalize_guid(guid))
     return guids
+
+
+def _set_xml_text(root: ET.Element, tag: str, value: str) -> bool:
+    node = root.find(tag)
+    if node is None:
+        node = ET.SubElement(root, tag)
+        node.text = value
+        return True
+    current = (node.text or "").strip()
+    if current == value:
+        return False
+    node.text = value
+    return True
+
+
+def ensure_encoding_segment_cleanup(encoding_xml: Path) -> bool:
+    """Enable HLS throttle + segment deletion so transcodes cannot fill the SSD."""
+    if not encoding_xml.is_file():
+        print(f"WARN: missing {encoding_xml}")
+        return False
+
+    ET.register_namespace("xsi", "http://www.w3.org/2001/XMLSchema-instance")
+    ET.register_namespace("xsd", "http://www.w3.org/2001/XMLSchema")
+
+    tree = ET.parse(encoding_xml)
+    root = tree.getroot()
+    changed = False
+    changed |= _set_xml_text(root, "EnableThrottling", "true")
+    changed |= _set_xml_text(root, "EnableSegmentDeletion", "true")
+    if changed:
+        tree.write(encoding_xml, encoding="utf-8", xml_declaration=True)
+        print("jellyfin: enabled transcode throttling and HLS segment deletion")
+    return changed
 
 
 def merge_plugin_repositories(system_xml: Path, repositories: list[dict]) -> bool:
@@ -367,6 +405,13 @@ def wait_for_jellyfin_ready(base: str, env: dict[str, str], timeout_s: int = 180
         if packages:
             print("jellyfin: authenticated as admin")
             return token
+        minted = create_api_key(base, token)
+        if minted:
+            packages = fetch_packages(base, minted, quiet=True, retries=3, retry_delay_s=2)
+            if packages:
+                env["JELLYFIN_API_KEY"] = minted
+                print("jellyfin: authenticated as admin")
+                return minted
         time.sleep(3)
     print("WARN: Jellyfin API not ready (auth or plugin catalog)")
     return ""
@@ -583,6 +628,74 @@ def ensure_local_admin(
     print(f"jellyfin: created local admin {name}")
 
 
+def list_virtual_folders(base: str, token: str) -> list[dict]:
+    status, data = jellyfin_request("GET", f"{base}/Library/VirtualFolders", token=token)
+    if status != 200 or not isinstance(data, list):
+        print(f"WARN: GET VirtualFolders HTTP {status}: {data!r}")
+        return []
+    return [entry for entry in data if isinstance(entry, dict)]
+
+
+def add_virtual_folder(
+    base: str,
+    token: str,
+    *,
+    name: str,
+    collection_type: str,
+    paths: list[str],
+    refresh_library: bool = True,
+) -> bool:
+    # Jellyfin expects name/collectionType/paths as query params, not JSON body.
+    query: list[tuple[str, str]] = [
+        ("name", name),
+        ("collectionType", collection_type),
+        ("refreshLibrary", "true" if refresh_library else "false"),
+    ]
+    for path in paths:
+        query.append(("paths", path))
+    url = f"{base}/Library/VirtualFolders?{urllib.parse.urlencode(query)}"
+    status, data = jellyfin_request("POST", url, token=token)
+    if status in (200, 204):
+        print(f"jellyfin: created library {name!r} ({collection_type}) paths={paths}")
+        return True
+    print(f"WARN: create library {name!r} HTTP {status}: {data!r}")
+    return False
+
+
+def ensure_libraries(base: str, token: str, libraries: list[dict]) -> None:
+    if not libraries:
+        return
+    existing = list_virtual_folders(base, token)
+    existing_names = {
+        str(entry.get("Name") or "").strip() for entry in existing if entry.get("Name")
+    }
+    for lib in libraries:
+        name = str(lib.get("name") or "").strip()
+        if not name:
+            continue
+        if name in existing_names:
+            print(f"jellyfin: library {name!r} already exists")
+            continue
+        collection_type = str(lib.get("collection_type") or "mixed").strip() or "mixed"
+        paths = lib.get("paths") or []
+        if isinstance(paths, str):
+            paths = [paths]
+        path_single = lib.get("path")
+        if path_single and path_single not in paths:
+            paths = [*paths, path_single]
+        paths = [str(p).strip() for p in paths if str(p).strip()]
+        if not paths:
+            print(f"WARN: library {name!r} has no paths; skipped")
+            continue
+        add_virtual_folder(
+            base,
+            token,
+            name=name,
+            collection_type=collection_type,
+            paths=paths,
+        )
+
+
 def ensure_auth_providers(base: str, token: str, spec: dict) -> None:
     ldap = spec.get("ldap") or {}
     local_admin = str(ldap.get("local_admin") or "admin").strip()
@@ -656,18 +769,24 @@ def apply(env_file: Path, *, identity_env_file: Path | None = None, dry_run: boo
     if not complete_startup(base, env):
         return 1
 
+    encoding_xml = config_dir(env) / "encoding.xml"
+    encoding_changed = ensure_encoding_segment_cleanup(encoding_xml)
+
     system_xml = config_dir(env) / "system.xml"
     repos_changed = merge_plugin_repositories(system_xml, spec.get("repositories") or [])
 
-    if repos_changed:
-        # Plugin repositories are only loaded at Jellyfin startup.
+    if encoding_changed or repos_changed:
+        # encoding.xml and plugin repositories are only loaded at Jellyfin startup.
         restart_jellyfin_container(dry_run=False)
 
     token = wait_for_jellyfin_ready(base, env)
     if not token:
         return 1
     existing_key = env.get("JELLYFIN_API_KEY", "").strip()
-    if not existing_key or existing_key in PLACEHOLDER:
+    if existing_key and existing_key not in PLACEHOLDER:
+        remember_secret(env, env_file, "JELLYFIN_API_KEY", existing_key)
+        token = existing_key
+    else:
         minted = create_api_key(base, token)
         if minted:
             remember_secret(env, env_file, "JELLYFIN_API_KEY", minted)
@@ -689,6 +808,7 @@ def apply(env_file: Path, *, identity_env_file: Path | None = None, dry_run: boo
     if token:
         ensure_local_admin(base, token, env, spec, env_file)
         ensure_auth_providers(base, token, spec)
+        ensure_libraries(base, token, spec.get("libraries") or [])
     return 0
 
 

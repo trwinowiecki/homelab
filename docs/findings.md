@@ -164,7 +164,7 @@ CT 101 `jellyfin` was destroyed after the Docker cutover.
   reproducible from this repo once the declarative work lands.
 
 ### F-02 — LVM thin pool leaking ~210 GB, trending toward exhaustion
-- **Status:** mitigated 2026-08-28 (fstrim + discard; monitor still open)
+- **Status:** mitigated 2026-08-28 (fstrim + discard; monitor still open); recurrence cleared 2026-12-02
 - **Host:** pve
 - **Evidence:**
   ```
@@ -183,12 +183,20 @@ CT 101 `jellyfin` was destroyed after the Docker cutover.
   space; `pct fstrim 100` reclaimed **258G** thin-pool allocation (Data% **88 → 18**). `tdarr-node`
   had a **7.5G** unbounded json log because compose log rotation was never applied to running
   containers.
+- **Recurrence 2026-12-02:** CT 100 rootfs 100% (0 avail); thin pool Data% **88.52**. Cause:
+  **~239G** still-seeding `torrents/complete/tv` (Charmed binge + Widow’s Bay pack) already on
+  NAS, under the 3-day/ratio-1.0 share window so cleanup would not delete. Sonarr then hit
+  `database or disk is full`. Deleted 122 NAS-duplicated torrents; `pct fstrim 100` reclaimed
+  **259.6 GiB** (Data% **88.52 → 20.44**); guest df **100% → 17%**.
 - **Impact:** ~210 GB unavailable. More seriously, a thin pool that reaches 100% fails writes and
   can corrupt the filesystems on it. Downloads accumulate on this pool, so it grows unattended.
 - **Fix applied 2026-08-28:** `pct fstrim 100/101`; weekly `guest-fstrim.sh` cron; CT 100 rootfs Discord
   alert at 85% (`ct100-disk-alert.sh`). Proxmox LXC rootfs does not accept `discard=on` on the
   `rootfs:` line (schema error); fstrim is the supported reclaim path. Pair with F-28's NAS-aware
   SSD cleanup.
+- **Fix applied 2026-12-02:** `qbit-ssd-cleanup.py` emergency reclaim when guest `df /` ≥ 90%:
+  delete SSD torrents whose largest video has a **unique** byte size on the NAS even before
+  share limits (Sonarr renames break name+size matching).
 
 ---
 
@@ -228,12 +236,13 @@ CT 101 `jellyfin` was destroyed after the Docker cutover.
      link that can never succeed.
 
 ### F-28 — Seeding data on the SSD is unbounded and is what fills the thin pool
-- **Status:** mitigated 2026-08-28 (NAS-aware cleanup live; downloads stay unlimited)
+- **Status:** mitigated 2026-08-28; emergency reclaim added 2026-12-02 after Charmed/Widow’s Bay refill
 - **Host:** CT 100
 - **Evidence:** The October 2025 vzdump archived **169 GiB** from the LXC rootfs, the bulk of which
   was seeding torrents in `/arrstack/downloads` duplicating media already on the NAS. Aug 2026
   recurrence: **257G** in `torrents/complete` after keep-files seed limits, with only **7** torrents
-  still tracked in qBit.
+  still tracked in qBit. Dec 2026 recurrence: **~243G** still under share limit (Charmed +
+  Widow’s Bay already on NAS) filled CT 100 before the 3-day seed window expired.
 - **Impact:** This is the compounding half of F-02. The thin pool is 348.8 GB with roughly 210 GB
   already locked up in unreclaimed blocks. Add an unbounded seeding directory that has demonstrably
   reached 169 GiB, and the pool can plausibly reach 100%. A full thin pool fails writes and can
@@ -245,6 +254,9 @@ CT 101 `jellyfin` was destroyed after the Docker cutover.
   `scripts/qbit-ssd-cleanup.py` (every 20 min via pve) deletes SSD data only when Sonarr/Radarr
   history shows an import for that hash (same-size NAS fallback for orphan dirs). CT 100 rootfs
   Discord alert at 85% catches simultaneous grabs before ratio limits.
+- **Fix applied 2026-12-02:** Same cron gains a **disk-pressure path** (`df /` ≥ 90%): delete
+  completed SSD torrents whose largest video matches exactly one NAS file by byte size, without
+  waiting for share limits or Sonarr history (which fails once the disk is full).
 
 ### F-18 — TrueNAS is running ZFS on 6.7 GB of RAM with under 1 GB available
 - **Status:** open
@@ -649,6 +661,21 @@ Not defects. Recorded so they do not get stuffed into the wrong host later.
 - **Host:** CT 100 Homepage widget; obsv library-exporter + Grafana "Library space"
 - **Intent:** Pool/dataset stats on Homepage; largest/stale items and dataset used vs
   snapshot-held in Grafana. Read-only — delete stays in Sonarr/Radarr.
+
+### F-41 — CT 104 Jellyfin died when HLS transcodes filled the 32G rootfs
+- **Status:** resolved 2026-12-25. Transcodes deleted, throttle/segment deletion enabled,
+  `jellyfin-compose.service` starts the stack on boot, and pve pages Discord on CT 104 disk
+  and Jellyfin health.
+- **Host:** CT 104 `jellyfin-docker`
+- **Evidence:** Rootfs 100% (8K free). `/arrstack/jellyfin/config/cache/transcodes` held 20G /
+  1483 files. `encoding.xml` had `EnableThrottling=false` and `EnableSegmentDeletion=false`.
+  Jellyfin logged `SQLite Error 13: database or disk is full`. After CT reboot, Docker failed
+  to restore the container (`no space left on device`). CT 100 monocker/vmalert and
+  `ct100-disk-alert.sh` did not page.
+- **Intent:** Keep transcodes from filling the SSD, start Compose on boot, and Discord-page
+  CT 104 disk / Jellyfin health from pve.
+- **Fix:** Enable throttle + segment deletion in bootstrap; hourly orphan cleanup; systemd
+  `jellyfin-compose.service`; `guest-disk-alert.sh` and `jellyfin-health-alert.sh`.
 
 ---
 

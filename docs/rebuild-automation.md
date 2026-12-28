@@ -72,7 +72,7 @@ This is the Ansible-shaped work.
 - Zone-scoped API token (`Zone:DNS:Edit`, `Zone:Zone:Read`) in `identity/.env` as `CLOUDFLARE_API_TOKEN`. Caddy logged this token during a crash-loop; rotate it if those logs still exist.
 - AT&T BGW: DHCP **off** (AdGuard is the only DHCP server). The gateway cannot hand out a third-party DNS server, which is why DHCP does not live on it.
 - AT&T BGW still advertises its own IPv6 resolver (`2600:1702:6400:bb0::1`) in router advertisements, so IPv6 clients bypass AdGuard. Decision still open: disable IPv6 on the gateway, or accept the leak. `scripts/check_ipv6_exposure.sh` only detects it.
-- AdGuard itself: the wizard (admin user, UI on port 80), upstreams, and the DHCP pool plus static leases are **not** in `adguard/filters.yaml` or `dns-rewrites.yaml`. A fresh CT 102 comes up with no DHCP until that wizard is done, and the house has no DNS while it is down. restic tag `adguard` is the current copy of that YAML.
+- AdGuard itself: the wizard (admin user, UI on port 80), upstreams, and the DHCP pool are **not** in `adguard/filters.yaml` / `dns-rewrites.yaml` / `dhcp-leases.yaml`. Lab static leases *are* in `dhcp-leases.yaml` and apply on `./deploy.sh adguard`. A fresh CT 102 comes up with no DHCP until the wizard is done, and the house has no DNS while it is down. restic tag `adguard` is the current copy of the live YAML.
 
 ## Still manual: application settings
 
@@ -192,7 +192,7 @@ Things no tool will remove: domain registration, Cloudflare and Nord accounts, t
 Ordered so each step makes the next rebuild shorter. Steps 1–3 are the ones that hurt if the SSD dies tomorrow.
 
 1. **qBit bootstrap.** Extend `qbit-ssd-cleanup.py` (or a new `scripts/bootstrap/qbittorrent.py` called from `deploy.sh arrstack`) to set `tun0`, the category save paths, and a non-zero connection speed. Align Configarr category names with those paths. Create the download directories in the arrstack mkdir list.
-2. **AdGuard beyond filters.** Teach `apply-dns-rewrites.py` (or a sibling) to set upstreams, the DHCP range, and static leases, and have `deploy.sh adguard` install the binary and systemd unit when `/opt/AdGuardHome` is missing. Keep the wizard admin user out of git; restore it from restic or set it via the AdGuard API on first boot.
+2. **AdGuard beyond filters.** Static leases are covered by `apply-dhcp-leases.py`. Still open: teach a sibling to set upstreams and the DHCP range, and have `deploy.sh adguard` install the binary and systemd unit when `/opt/AdGuardHome` is missing. Keep the wizard admin user out of git; restore it from restic or set it via the AdGuard API on first boot.
 3. **Guest definitions.** An Ansible role (or a checked-in `pct create` script) for CTs 100, 102, 103, and 104, plus pve fstab with credentials from a root-only file. Include tun, GPU, nesting, and the 110000 uid note.
 4. **Backup the identity database.** `pg_dump` the Authentik Postgres into the restic run. Confirm `./deploy.sh pve` is what installs `backup.sh` (it is) and fix the Pangolin SSH key from pve so `pangolin_ok` stays 1. Alert on that gauge.
 5. **Notification bootstrap.** `pvesh` for the Discord matcher, and `midclt` for the TrueNAS Slack alert service, called from `deploy.sh pve` or the TrueNAS role.

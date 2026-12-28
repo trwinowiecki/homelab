@@ -148,6 +148,13 @@
         siteMonitor: http://mealie-og-sync:9926
 
 - Storage:
+    - Mediamap:
+        icon: mdi-chart-tree
+        href: https://storage.{{HOMEPAGE_VAR_IDENTITY_DOMAIN}}
+        description: NAS treemap + *arr-aware delete
+        server: local
+        container: mediamap
+        siteMonitor: http://mediamap:9927
     - TrueNAS:
         icon: truenas.png
         href: https://${SITE_TRUENAS_IP}

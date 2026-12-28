@@ -68,23 +68,26 @@ is the first thing to check.
 
 Pick a range that excludes the static addresses below — `192.168.1.130`–`192.168.1.250` leaves room.
 
-## Static reservations to re-create
+## Static reservations
 
-The Pi's reservation table died with it. These are the four that matter, with addresses confirmed
-live on 2026-08-14 before the rebuild:
+Source of truth is `adguard/dhcp-leases.yaml.tmpl` (rendered to `dhcp-leases.yaml` on deploy).
+`./deploy.sh adguard` stops AdGuard briefly and merges those entries into
+`/opt/AdGuardHome/data/leases.json` (static leases are not in `AdGuardHome.yaml`). Do not edit
+static leases only in the UI — the next deploy will re-apply the YAML.
 
 | Host | Address | MAC | Notes |
 | --- | --- | --- | --- |
-| adguard (CT 102) | `<adguard-host>` | `BC:24:11:7C:73:CD` | static in `leases.json` as of 2026-08-15 |
+| adguard (CT 102) | `<adguard-host>` | `BC:24:11:7C:73:CD` | also static in LXC net0 |
 | pve (Proxmox) | `<pve-host>` | `18:60:24:F8:0F:1B` | `vmbr0` |
 | truenas | `<truenas-host>` | `D0:50:99:1C:4F:F2` | `enp4s0` |
-| jellyfin-docker (CT 104) | `<jellyfin-host>` | `BC:24:11:A4:10:04` | production; static in LXC net0; LAN via Caddy on `.201` |
-| arrstack (CT 100) | `<arrstack-host>` | `BC:24:11:BD:59:9B` | currently DHCP-assigned; see F-07 |
+| arrstack (CT 100) | `<arrstack-host>` | `BC:24:11:BD:59:9B` | DHCP + reservation (see F-07) |
+| newt (CT 103) | `<newt-host>` | `BC:24:11:06:98:6D` | also static in LXC net0 |
+| jellyfin-docker (CT 104) | `<jellyfin-host>` | `BC:24:11:A4:10:04` | also static in LXC net0 |
+| deployer (CT 105) | `<deployer-host>` | `BC:24:11:3C:A7:38` | DHCP + reservation; prefer this over a guest-only static IP so `from=` SSH matches |
 
-CT 100 takes its address from DHCP rather than static container config, so without
-this reservation it will move. `arrstack` was not on the original request but belongs here —
-F-07 already records `.env` disagreeing with its actual address, and letting it drift again would
-make that worse.
+CT 100 and CT 105 take addresses from DHCP, so without these reservations they can move.
+Hosts that already set `ip=` in LXC net0 still get a reservation so AdGuard will not hand the
+address to someone else.
 
 ## Upstream resolvers — why not the wizard default
 
@@ -109,9 +112,10 @@ a real query before trusting it; the failure mode here was a total resolution ou
 ## Filter lists
 
 Source of truth is `adguard/filters.yaml` in this repo. Ship with `./deploy.sh adguard`,
-which stops AdGuard Home for a few seconds, replaces only the `filters:` block in
-`/opt/AdGuardHome/AdGuardHome.yaml`, then starts it again. Do not edit filter URLs in
-the live YAML by hand — the running process will overwrite the file.
+which stops AdGuard Home for a few seconds, replaces the `filters:` block and DNS rewrites
+in `/opt/AdGuardHome/AdGuardHome.yaml`, merges DHCP static leases into `data/leases.json`,
+then starts it again. Do not edit filter URLs, rewrites, or lab static leases only in the
+UI — the next deploy will re-apply the repo files.
 
 HaGeZi Pro supersedes HaGeZi Normal, so Normal is kept in the config but disabled.
 OISD Big and Steven Black stay omitted; they overlap Pro the same way they overlapped
@@ -143,10 +147,10 @@ next to TIF; watch RSS after the first download if this box starts swapping agai
 
 ## Follow-ups
 
-- Filter lists live in `adguard/filters.yaml` and deploy with `./deploy.sh adguard`. The rest of
-  `/opt/AdGuardHome/AdGuardHome.yaml` (DHCP, users, upstreams) is still live-only. It contains a
-  bcrypt hash of the admin password, so pulling the whole file needs the same SOPS treatment as
-  the rest (F-16).
+- Filter lists, DNS rewrites, and lab DHCP static leases deploy with `./deploy.sh adguard`. The
+  rest of `/opt/AdGuardHome/AdGuardHome.yaml` (DHCP pool, users, upstreams) is still live-only. It
+  contains a bcrypt hash of the admin password, so pulling the whole file needs the same SOPS
+  treatment as the rest (F-16).
 - F-23's mitigation calls for a second DNS instance on separate hardware. Nothing here provides
   redundancy yet; a `pve` reboot still takes the network's name resolution with it.
 - The adlists and custom local DNS records from the old Pi-hole are gone and will need rebuilding

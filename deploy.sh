@@ -125,6 +125,23 @@ need_file() {
   [[ -f $1 ]] || { echo "ERROR: missing $1" >&2; exit 1; }
 }
 
+# Local `docker compose config` is belt-and-suspenders; the deploy agent (CT 105)
+# has no Docker daemon and sets SKIP_LOCAL_COMPOSE_CONFIG=1. Target guests still
+# run compose config via pct before up.
+compose_config_local() {
+  if [[ ${SKIP_LOCAL_COMPOSE_CONFIG:-0} == 1 ]]; then
+    echo "SKIP: local docker compose config (SKIP_LOCAL_COMPOSE_CONFIG=1)"
+    return 0
+  fi
+  if [[ $DRY_RUN == true ]]; then
+    printf 'DRY: docker compose '
+    printf '%q ' "$@"
+    printf 'config\n'
+    return 0
+  fi
+  docker compose "$@" config >/dev/null
+}
+
 webhook_from_obsv_env() {
   need_file obsv/.env
   # shellcheck disable=SC1091
@@ -158,11 +175,7 @@ deploy_obsv() {
   webhook_from_obsv_env
 
   echo "Validating compose locally..."
-  if [[ $DRY_RUN == false ]]; then
-    docker compose -f obsv/docker-compose.yaml --env-file obsv/.env config >/dev/null
-  else
-    echo "DRY: docker compose -f obsv/docker-compose.yaml --env-file obsv/.env config"
-  fi
+  compose_config_local -f obsv/docker-compose.yaml --env-file obsv/.env
 
   ssh_pve "mkdir -p ${CONFIG_ON_PVE}/obsv"
   # Data dirs live on the LXC SSD, not the CIFS share and not on pve.
@@ -200,11 +213,11 @@ deploy_identity() {
     chmod +x scripts/merge_identity_env.py scripts/seed_identity_oauth.py scripts/render_identity_blueprints.py scripts/apply_identity_blueprints.py scripts/sync_identity_oauth_env.py scripts/sync_ldap_outpost_token.py scripts/sync_jellyfin_ldap_bind.py
     ./scripts/render_identity_blueprints.sh identity/.env .env
     ./scripts/render_identity_caddy.sh identity/.env .env
-    docker compose -f identity/docker-compose.yaml --env-file identity/.env config >/dev/null
+    compose_config_local -f identity/docker-compose.yaml --env-file identity/.env
   else
     echo "DRY: ./scripts/render_identity_blueprints.sh identity/.env .env"
     echo "DRY: ./scripts/render_identity_caddy.sh identity/.env .env"
-    echo "DRY: docker compose -f identity/docker-compose.yaml --env-file identity/.env config"
+    compose_config_local -f identity/docker-compose.yaml --env-file identity/.env
   fi
 
   ssh_pve "mkdir -p ${CONFIG_ON_PVE}/identity"
@@ -221,6 +234,12 @@ deploy_identity() {
 
   echo "Ensuring mediastack Docker network exists..."
   pct "docker network inspect mediastack >/dev/null 2>&1 || docker network create --driver bridge --subnet ${SITE_MEDIASTACK_SUBNET:-172.28.10.0/24} --gateway ${SITE_MEDIASTACK_GATEWAY:-172.28.10.1} mediastack"
+
+  run rsync -a --chmod=755 \
+    scripts/recreate_stranded_containers.py \
+    "${PVE_SSH}:${CONFIG_ON_PVE}/scripts/"
+  echo "Removing containers stranded with no Docker network..."
+  pct "python3 ${CONFIG_IN_CT}/scripts/recreate_stranded_containers.py"
 
   echo "Starting identity (compose up -d --build)..."
   pct "cd ${CONFIG_IN_CT}/identity && docker compose config >/dev/null && docker compose up -d --build && docker compose ps"
@@ -261,6 +280,8 @@ deploy_jellyfin() {
   need_file jellyfin/.env.example
   need_file jellyfin/docker-compose.yaml
   need_file jellyfin/bootstrap.yml
+  need_file jellyfin/jellyfin-compose.service
+  need_file scripts/jellyfin_transcode_cleanup.py
 
   if [[ ! -f jellyfin/.env ]]; then
     echo "ERROR: missing jellyfin/.env (copy from jellyfin/.env.example)" >&2
@@ -268,11 +289,7 @@ deploy_jellyfin() {
   fi
 
   echo "Validating compose locally..."
-  if [[ $DRY_RUN == false ]]; then
-    docker compose -f jellyfin/docker-compose.yaml --env-file jellyfin/.env config >/dev/null
-  else
-    echo "DRY: docker compose -f jellyfin/docker-compose.yaml --env-file jellyfin/.env config"
-  fi
+  compose_config_local -f jellyfin/docker-compose.yaml --env-file jellyfin/.env
 
   ssh_pve "mkdir -p ${CONFIG_ON_PVE}/jellyfin"
   echo "Syncing jellyfin/ → ${PVE_SSH}:${CONFIG_ON_PVE}/jellyfin/"
@@ -287,6 +304,8 @@ deploy_jellyfin() {
     scripts/apply_jellyfin_bootstrap.py \
     scripts/minyaml.py \
     scripts/arrstack_api_keys.py \
+    scripts/recreate_stranded_containers.py \
+    scripts/jellyfin_transcode_cleanup.py \
     "${PVE_SSH}:${CONFIG_ON_PVE}/scripts/"
   run rsync -a --chmod=755 \
     scripts/bootstrap/jellyfin.py \
@@ -295,10 +314,18 @@ deploy_jellyfin() {
 
   pct_jellyfin "mkdir -p ${JELLYFIN_DATA}/config/plugins/configurations ${JELLYFIN_DATA}/config/data ${JELLYFIN_DATA}/config/cache ${JELLYFIN_DATA}/config/log && chown -R ${PUID}:${PGID} ${JELLYFIN_DATA}"
 
+  echo "Removing containers stranded with no Docker network..."
+  pct_jellyfin "python3 ${CONFIG_IN_CT}/scripts/recreate_stranded_containers.py"
+
   echo "Starting jellyfin on CT ${JELLYFIN_CTID} (compose up -d)..."
   pct_jellyfin "cd ${CONFIG_IN_CT}/jellyfin && \
     docker compose -f docker-compose.yaml config >/dev/null && \
     docker compose -f docker-compose.yaml up -d && docker compose ps"
+
+  echo "Enabling jellyfin-compose.service so the stack starts on boot..."
+  pct_jellyfin "install -m 0644 ${CONFIG_IN_CT}/jellyfin/jellyfin-compose.service /etc/systemd/system/jellyfin-compose.service && \
+    install -m 0755 ${CONFIG_IN_CT}/scripts/jellyfin_transcode_cleanup.py /usr/local/sbin/jellyfin_transcode_cleanup.py && \
+    systemctl daemon-reload && systemctl enable --now jellyfin-compose.service"
 
   if [[ $DRY_RUN == false ]]; then
     echo "Applying Jellyfin bootstrap (plugins + LDAP)..."
@@ -321,11 +348,10 @@ deploy_arrstack() {
   need_file .env.example
 
   echo "Validating compose locally..."
+  compose_config_local -f docker-compose.yaml --env-file .env
   if [[ $DRY_RUN == false ]]; then
-    docker compose -f docker-compose.yaml --env-file .env config >/dev/null
     python3 scripts/check_env.py --env-file .env
   else
-    echo "DRY: docker compose -f docker-compose.yaml --env-file .env config"
     echo "DRY: python3 scripts/check_env.py --env-file .env"
   fi
 
@@ -355,9 +381,16 @@ deploy_arrstack() {
     scripts/og_resolver.py \
     scripts/sync_mealie_ourgroceries.py \
     scripts/mealie_og_sync_server.py \
+    scripts/mediamap_arr.py \
+    scripts/mediamap_scan.py \
+    scripts/mediamap_server.py \
     scripts/qbit-ssd-cleanup.py \
+    scripts/lock_dual_audio.py \
+    scripts/recreate_stranded_containers.py \
     "${PVE_SSH}:${CONFIG_ON_PVE}/scripts/"
+
   run rsync -a scripts/mealie-og-sync/ "${PVE_SSH}:${CONFIG_ON_PVE}/scripts/mealie-og-sync/"
+  run rsync -a scripts/mediamap/ "${PVE_SSH}:${CONFIG_ON_PVE}/scripts/mediamap/"
   run rsync -a --chmod=755 scripts/bootstrap/ "${PVE_SSH}:${CONFIG_ON_PVE}/scripts/bootstrap/"
 
   echo "Seeding deterministic API keys into config volumes..."
@@ -374,8 +407,12 @@ deploy_arrstack() {
 
   echo "Installing declarative configs into arrstack data dirs on CT ${ARRSTACK_CTID}..."
   pct "FOLDER_FOR_DATA=\$(grep -E '^FOLDER_FOR_DATA=' ${CONFIG_IN_CT}/.env | cut -d= -f2- | tr -d '\r' | xargs) && \
-    mkdir -p \"\${FOLDER_FOR_DATA}\"/audiobookshelf/{config,metadata} \"\${FOLDER_FOR_DATA}\"/bindery \"\${FOLDER_FOR_DATA}\"/configarr \"\${FOLDER_FOR_DATA}\"/homepage \"\${FOLDER_FOR_DATA}\"/mealie \"\${FOLDER_FOR_DATA}\"/mealie-og-sync \"\${FOLDER_FOR_DATA}\"/mixarr \"\${FOLDER_FOR_DATA}\"/recyclarr && \
+    mkdir -p \"\${FOLDER_FOR_DATA}\"/audiobookshelf/{config,metadata} \"\${FOLDER_FOR_DATA}\"/bindery \"\${FOLDER_FOR_DATA}\"/configarr \"\${FOLDER_FOR_DATA}\"/homepage \"\${FOLDER_FOR_DATA}\"/mealie \"\${FOLDER_FOR_DATA}\"/mealie-og-sync \"\${FOLDER_FOR_DATA}\"/mediamap \"\${FOLDER_FOR_DATA}\"/mixarr \"\${FOLDER_FOR_DATA}\"/recyclarr && \
     cp -f ${CONFIG_IN_CT}/arrstack/recyclarr.yml \"\${FOLDER_FOR_DATA}\"/recyclarr/recyclarr.yml && \
+    cp -f ${CONFIG_IN_CT}/arrstack/recyclarr/settings.yml \"\${FOLDER_FOR_DATA}\"/recyclarr/settings.yml && \
+    rm -rf \"\${FOLDER_FOR_DATA}\"/recyclarr/custom-formats && \
+    cp -a ${CONFIG_IN_CT}/arrstack/recyclarr/custom-formats \"\${FOLDER_FOR_DATA}\"/recyclarr/custom-formats && \
+
     cp -f ${CONFIG_IN_CT}/arrstack/mealie-og-sync.yaml \"\${FOLDER_FOR_DATA}\"/mealie-og-sync/mealie-og-sync.yaml && \
     cp -n ${CONFIG_IN_CT}/arrstack/mealie-og-sync/credentials.env.example \"\${FOLDER_FOR_DATA}\"/mealie-og-sync/credentials.env 2>/dev/null || true && \
     cp -f ${CONFIG_IN_CT}/arrstack/configarr/config.yml \"\${FOLDER_FOR_DATA}\"/configarr/config.yml && \
@@ -385,10 +422,15 @@ deploy_arrstack() {
     mkdir -p \"\${FOLDER_FOR_DOWNLOADS}\"/usenet/{complete,incomplete} \"\${FOLDER_FOR_DOWNLOADS}\"/usenet/complete/{tv,movies,music,audio} && \
     chown -R ${PUID}:${PGID} \"\${FOLDER_FOR_DOWNLOADS}\"/usenet && \
     if [ -d \"\${FOLDER_FOR_DATA}\"/jellyseerr ]; then chown -R 1000:1000 \"\${FOLDER_FOR_DATA}\"/jellyseerr; fi && \
-    install -m 0755 ${CONFIG_IN_CT}/scripts/qbit-ssd-cleanup.py /usr/local/sbin/qbit-ssd-cleanup.py"
+    install -m 0755 ${CONFIG_IN_CT}/scripts/qbit-ssd-cleanup.py /usr/local/sbin/qbit-ssd-cleanup.py && \
+    install -m 0755 ${CONFIG_IN_CT}/scripts/lock_dual_audio.py /usr/local/sbin/lock_dual_audio.py"
+
 
   echo "Removing retired containers that may still hold ports (Jellyseerr → Seerr migration)..."
   pct "for c in jellyseerr buildarr readarr mylar whisparr unpackerr; do docker rm -f \"\$c\" 2>/dev/null || true; done"
+
+  echo "Removing containers stranded with no Docker network..."
+  pct "python3 ${CONFIG_IN_CT}/scripts/recreate_stranded_containers.py"
 
   echo "Starting Gluetun, then remaining arrstack services..."
   pct "cd ${CONFIG_IN_CT} && \
@@ -429,11 +471,14 @@ deploy_arrstack() {
     docker compose run --rm recyclarr sync && \
     echo '==> prune stale quality profiles' && \
     python3 scripts/prune_arr_quality_profiles.py --env-file .env && \
-    echo '==> seerr profile sync (HD + 4K)' && \
-    python3 scripts/apply_arrstack_bootstrap.py --env-file .env --only seerr --sync-profiles && \
     echo '==> configarr (root folders + download clients)' && \
-    docker compose --profile tools run --rm --no-deps configarr"
+    docker compose --profile tools run --rm --no-deps configarr && \
+    echo '==> seerr profile sync (HD + 4K + anime)' && \
+    python3 scripts/apply_arrstack_bootstrap.py --env-file .env --only seerr --sync-profiles && \
+    echo '==> lock dual-audio anime episodes/movies (unmonitor eng+jpn/zho/kor)' && \
+    python3 /usr/local/sbin/lock_dual_audio.py --env-file ${CONFIG_IN_CT}/.env"
 }
+
 
 ########################################
 # pve hypervisor: node_exporter + crons
@@ -444,7 +489,10 @@ deploy_pve() {
   need_file obsv/host/thinpool-alert.sh
   need_file obsv/host/lvm-textfile.sh
   need_file obsv/host/ct100-disk-alert.sh
+  need_file obsv/host/guest-disk-alert.sh
+  need_file obsv/host/jellyfin-health-alert.sh
   need_file obsv/host/guest-fstrim.sh
+  need_file scripts/jellyfin_transcode_cleanup.py
   need_file scripts/qbit-ssd-cleanup.py
   need_file scripts/backup/backup.sh
   need_file scripts/backup/backup-alert.sh
@@ -476,8 +524,14 @@ REMOTE
     "${PVE_SSH}:/usr/local/sbin/lvm-textfile.sh"
   run rsync -a --chmod=755 obsv/host/ct100-disk-alert.sh \
     "${PVE_SSH}:/usr/local/sbin/ct100-disk-alert.sh"
+  run rsync -a --chmod=755 obsv/host/guest-disk-alert.sh \
+    "${PVE_SSH}:/usr/local/sbin/guest-disk-alert.sh"
+  run rsync -a --chmod=755 obsv/host/jellyfin-health-alert.sh \
+    "${PVE_SSH}:/usr/local/sbin/jellyfin-health-alert.sh"
   run rsync -a --chmod=755 obsv/host/guest-fstrim.sh \
     "${PVE_SSH}:/usr/local/sbin/guest-fstrim.sh"
+  run rsync -a --chmod=755 scripts/jellyfin_transcode_cleanup.py \
+    "${PVE_SSH}:/usr/local/sbin/jellyfin_transcode_cleanup.py"
   run rsync -a --chmod=755 scripts/qbit-ssd-cleanup.py \
     "${PVE_SSH}:/usr/local/sbin/qbit-ssd-cleanup.py"
 
@@ -485,9 +539,12 @@ REMOTE
     echo "DRY: write ${PVE_SSH}:/etc/pve/priv/discord-webhook (0600)"
     echo "DRY: write /etc/cron.d/thinpool-alert"
     echo "DRY: write /etc/cron.d/lvm-textfile"
-    echo "DRY: write /etc/cron.d/ct100-disk-alert"
+    echo "DRY: write /etc/cron.d/guest-disk-alert"
+    echo "DRY: write /etc/cron.d/jellyfin-health-alert"
     echo "DRY: write /etc/cron.d/guest-fstrim"
     echo "DRY: write /etc/cron.d/qbit-ssd-cleanup"
+    echo "DRY: write /etc/cron.d/jellyfin-transcode-cleanup"
+    echo "DRY: write /etc/cron.d/anime-dual-audio-lock"
     echo "DRY: weekly guest-fstrim cron reclaims thin-pool blocks (LXC rootfs has no discard=on knob)"
   else
     # stdin to ssh so the URL never appears in the remote argv.
@@ -495,14 +552,26 @@ REMOTE
       <<<"$DISCORD_WEBHOOK_URL"
     ssh "$PVE_SSH" 'printf "%s\n" "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" "*/15 * * * * root /usr/local/sbin/thinpool-alert.sh" > /etc/cron.d/thinpool-alert && chmod 644 /etc/cron.d/thinpool-alert'
     ssh "$PVE_SSH" 'printf "%s\n" "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" "* * * * * root /usr/local/sbin/lvm-textfile.sh" > /etc/cron.d/lvm-textfile && chmod 644 /etc/cron.d/lvm-textfile'
-    ssh "$PVE_SSH" 'printf "%s\n" "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" "*/15 * * * * root /usr/local/sbin/ct100-disk-alert.sh" > /etc/cron.d/ct100-disk-alert && chmod 644 /etc/cron.d/ct100-disk-alert'
+    ssh "$PVE_SSH" 'rm -f /etc/cron.d/ct100-disk-alert'
+    ssh "$PVE_SSH" 'printf "%s\n" "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" "*/15 * * * * root /usr/local/sbin/guest-disk-alert.sh" > /etc/cron.d/guest-disk-alert && chmod 644 /etc/cron.d/guest-disk-alert'
+    ssh "$PVE_SSH" 'printf "%s\n" "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" "*/2 * * * * root /usr/local/sbin/jellyfin-health-alert.sh" > /etc/cron.d/jellyfin-health-alert && chmod 644 /etc/cron.d/jellyfin-health-alert'
+    ssh "$PVE_SSH" 'printf "%s\n" "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" "15 * * * * root pct exec 104 -- python3 /usr/local/sbin/jellyfin_transcode_cleanup.py" > /etc/cron.d/jellyfin-transcode-cleanup && chmod 644 /etc/cron.d/jellyfin-transcode-cleanup'
     ssh "$PVE_SSH" 'printf "%s\n" "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" "17 3 * * 0 root /usr/local/sbin/guest-fstrim.sh" > /etc/cron.d/guest-fstrim && chmod 644 /etc/cron.d/guest-fstrim'
     ssh "$PVE_SSH" 'printf "%s\n" "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" "*/20 * * * * root pct exec 100 -- python3 /usr/local/sbin/qbit-ssd-cleanup.py" > /etc/cron.d/qbit-ssd-cleanup && chmod 644 /etc/cron.d/qbit-ssd-cleanup'
+    ssh "$PVE_SSH" 'printf "%s\n" "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" "7 * * * * root pct exec 100 -- python3 /usr/local/sbin/lock_dual_audio.py --env-file /mnt/config/.env" > /etc/cron.d/anime-dual-audio-lock && chmod 644 /etc/cron.d/anime-dual-audio-lock'
     ssh "$PVE_SSH" '/usr/local/sbin/lvm-textfile.sh'
     ssh "$PVE_SSH" 'mkdir -p /mnt/lxc_shares/metrion/config/scripts'
     run rsync -a --chmod=755 scripts/qbit-ssd-cleanup.py \
       "${PVE_SSH}:/mnt/lxc_shares/metrion/config/scripts/qbit-ssd-cleanup.py"
-    pct "install -m 0755 /mnt/config/scripts/qbit-ssd-cleanup.py /usr/local/sbin/qbit-ssd-cleanup.py"
+    run rsync -a --chmod=755 scripts/lock_dual_audio.py \
+      "${PVE_SSH}:/mnt/lxc_shares/metrion/config/scripts/lock_dual_audio.py"
+    pct "install -m 0755 /mnt/config/scripts/qbit-ssd-cleanup.py /usr/local/sbin/qbit-ssd-cleanup.py && \
+      install -m 0755 /mnt/config/scripts/lock_dual_audio.py /usr/local/sbin/lock_dual_audio.py"
+    run rsync -a --chmod=755 scripts/jellyfin_transcode_cleanup.py \
+      "${PVE_SSH}:${CONFIG_ON_PVE}/scripts/jellyfin_transcode_cleanup.py"
+    if ssh "$PVE_SSH" "pct status ${JELLYFIN_CTID} | grep -q 'status: running'"; then
+      pct_jellyfin "install -m 0755 ${CONFIG_IN_CT}/scripts/jellyfin_transcode_cleanup.py /usr/local/sbin/jellyfin_transcode_cleanup.py"
+    fi
   fi
 
   echo "Installing homelab backup scripts and systemd units on pve..."
@@ -536,25 +605,38 @@ deploy_adguard() {
   echo "==> adguard"
   need_file adguard/filters.yaml
   need_file adguard/apply-filters.py
+  need_file adguard/dns-rewrites.yaml
+  need_file adguard/apply-dns-rewrites.py
+  need_file adguard/dhcp-leases.yaml
+  need_file adguard/apply-dhcp-leases.py
 
-  echo "Validating filters.yaml locally..."
+  echo "Validating filters / dns-rewrites / dhcp-leases locally..."
   if [[ $DRY_RUN == false ]]; then
     python3 adguard/apply-filters.py \
       --desired adguard/filters.yaml \
       --dry-run >/dev/null
+    python3 adguard/apply-dhcp-leases.py \
+      --desired adguard/dhcp-leases.yaml \
+      --leases /dev/null \
+      --dry-run >/dev/null
   else
     echo "DRY: python3 adguard/apply-filters.py --desired adguard/filters.yaml --dry-run"
+    echo "DRY: python3 adguard/apply-dhcp-leases.py --desired adguard/dhcp-leases.yaml --leases /dev/null --dry-run"
   fi
 
-  echo "Syncing filter config to CT ${ADGUARD_CTID}..."
+  echo "Syncing AdGuard config to CT ${ADGUARD_CTID}..."
   ssh_pve "mkdir -p /tmp/adguard-deploy"
-  run rsync -a adguard/filters.yaml adguard/apply-filters.py adguard/dns-rewrites.yaml adguard/apply-dns-rewrites.py \
+  run rsync -a \
+    adguard/filters.yaml adguard/apply-filters.py \
+    adguard/dns-rewrites.yaml adguard/apply-dns-rewrites.py \
+    adguard/dhcp-leases.yaml adguard/apply-dhcp-leases.py \
     "${PVE_SSH}:/tmp/adguard-deploy/"
 
   if [[ $DRY_RUN == true ]]; then
     echo "DRY: pct push ${ADGUARD_CTID} /tmp/adguard-deploy/filters.yaml ${ADGUARD_DIR}/filters.yaml"
-    echo "DRY: pct push ${ADGUARD_CTID} /tmp/adguard-deploy/apply-dns-rewrites.py /usr/local/sbin/adguard-apply-dns-rewrites.py"
-    echo "DRY: stop AdGuardHome, apply filters, check-config, start AdGuardHome"
+    echo "DRY: pct push ${ADGUARD_CTID} /tmp/adguard-deploy/dhcp-leases.yaml ${ADGUARD_DIR}/dhcp-leases.yaml"
+    echo "DRY: pct push ${ADGUARD_CTID} /tmp/adguard-deploy/apply-dhcp-leases.py /usr/local/sbin/adguard-apply-dhcp-leases.py"
+    echo "DRY: stop AdGuardHome, apply filters/rewrites/leases, check-config, start AdGuardHome"
     return 0
   fi
 
@@ -562,28 +644,35 @@ deploy_adguard() {
   ssh "$PVE_SSH" "pct push ${ADGUARD_CTID} /tmp/adguard-deploy/apply-filters.py /usr/local/sbin/adguard-apply-filters.py"
   ssh "$PVE_SSH" "pct push ${ADGUARD_CTID} /tmp/adguard-deploy/dns-rewrites.yaml ${ADGUARD_DIR}/dns-rewrites.yaml"
   ssh "$PVE_SSH" "pct push ${ADGUARD_CTID} /tmp/adguard-deploy/apply-dns-rewrites.py /usr/local/sbin/adguard-apply-dns-rewrites.py"
-  ssh "$PVE_SSH" "pct exec ${ADGUARD_CTID} -- chmod 644 ${ADGUARD_DIR}/filters.yaml ${ADGUARD_DIR}/dns-rewrites.yaml"
-  ssh "$PVE_SSH" "pct exec ${ADGUARD_CTID} -- chmod 755 /usr/local/sbin/adguard-apply-filters.py /usr/local/sbin/adguard-apply-dns-rewrites.py"
+  ssh "$PVE_SSH" "pct push ${ADGUARD_CTID} /tmp/adguard-deploy/dhcp-leases.yaml ${ADGUARD_DIR}/dhcp-leases.yaml"
+  ssh "$PVE_SSH" "pct push ${ADGUARD_CTID} /tmp/adguard-deploy/apply-dhcp-leases.py /usr/local/sbin/adguard-apply-dhcp-leases.py"
+  ssh "$PVE_SSH" "pct exec ${ADGUARD_CTID} -- chmod 644 ${ADGUARD_DIR}/filters.yaml ${ADGUARD_DIR}/dns-rewrites.yaml ${ADGUARD_DIR}/dhcp-leases.yaml"
+  ssh "$PVE_SSH" "pct exec ${ADGUARD_CTID} -- chmod 755 /usr/local/sbin/adguard-apply-filters.py /usr/local/sbin/adguard-apply-dns-rewrites.py /usr/local/sbin/adguard-apply-dhcp-leases.py"
 
-  echo "Stopping AdGuard Home briefly to apply filter lists (DNS/DHCP blip)..."
+  echo "Stopping AdGuard Home briefly to apply filters, DNS rewrites, and DHCP leases (DNS/DHCP blip)..."
   remote_cmd=$(cat <<EOF
 set -euo pipefail
 CFG=${ADGUARD_DIR}/AdGuardHome.yaml
 BAK=${ADGUARD_DIR}/AdGuardHome.yaml.bak-deploy
+LEASES=${ADGUARD_DIR}/data/leases.json
+LEASES_BAK=${ADGUARD_DIR}/data/leases.json.bak-deploy
 systemctl stop AdGuardHome
 # Always snapshot the live config first. The apply script only refreshes its
 # own backup when filters change, so a later failure could restore a stale file.
 cp -a "\$CFG" "\$BAK"
+cp -a "\$LEASES" "\$LEASES_BAK" 2>/dev/null || true
 cleanup() {
   local rc=\$?
-  echo "adguard deploy failed; restoring \$BAK and starting AdGuardHome" >&2
+  echo "adguard deploy failed; restoring \$BAK / \$LEASES_BAK and starting AdGuardHome" >&2
   cp -a "\$BAK" "\$CFG" || true
+  if [[ -f \$LEASES_BAK ]]; then cp -a "\$LEASES_BAK" "\$LEASES" || true; fi
   systemctl start AdGuardHome || true
   exit "\$rc"
 }
 trap cleanup EXIT
 python3 /usr/local/sbin/adguard-apply-filters.py --desired ${ADGUARD_DIR}/filters.yaml --config "\$CFG" --backup "\$BAK"
 python3 /usr/local/sbin/adguard-apply-dns-rewrites.py --desired ${ADGUARD_DIR}/dns-rewrites.yaml --config "\$CFG"
+python3 /usr/local/sbin/adguard-apply-dhcp-leases.py --desired ${ADGUARD_DIR}/dhcp-leases.yaml --leases "\$LEASES"
 ${ADGUARD_DIR}/AdGuardHome -c "\$CFG" -w ${ADGUARD_DIR} --check-config
 trap - EXIT
 systemctl start AdGuardHome

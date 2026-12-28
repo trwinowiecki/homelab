@@ -1,0 +1,31 @@
+# Declarative AdGuard Home DHCP static leases.
+#
+# Applied by ./deploy.sh adguard via apply-dhcp-leases.py into
+# /opt/AdGuardHome/data/leases.json while AdGuard is stopped.
+# Dynamic (non-static) leases for other clients are preserved.
+#
+# MACs are hardware identifiers (documented in docs/hosts/); IPs come from
+# secrets/site.env. Hostnames are what AdGuard serves under local_domain_name.
+
+leases:
+  - hostname: adguard
+    mac: BC:24:11:7C:73:CD
+    ip: ${SITE_ADGUARD_IP}
+  - hostname: pve
+    mac: 18:60:24:F8:0F:1B
+    ip: ${SITE_PVE_HOST}
+  - hostname: truenas
+    mac: D0:50:99:1C:4F:F2
+    ip: ${SITE_TRUENAS_IP}
+  - hostname: arrstack
+    mac: BC:24:11:BD:59:9B
+    ip: ${SITE_ARRSTACK_IP}
+  - hostname: newt
+    mac: BC:24:11:06:98:6D
+    ip: ${SITE_NEWT_IP}
+  - hostname: jellyfin-docker
+    mac: BC:24:11:A4:10:04
+    ip: ${SITE_JELLYFIN_IP}
+  - hostname: deployer
+    mac: BC:24:11:3C:A7:38
+    ip: ${SITE_DEPLOYER_IP}

@@ -22,7 +22,8 @@ entries:
         notes: >-
           Stack operators. Authentik superuser. Caddy forward-auth for *arr admin
           UIs (Sonarr, Radarr, Lidarr, Prowlarr, Bazarr, SABnzbd, qBittorrent,
-          Bindery, Mixarr, Homepage, Dozzle, Portainer, mealie-og-sync). OIDC
+          Bindery, Mixarr, Homepage, Dozzle, Portainer, mealie-og-sync,
+          Mediamap). OIDC
           for Portainer and Grafana. Also allowed Pangolin VPN login (same as
           the vpn group). Does not grant Mealie, Audiobookshelf, or Jellyfin
           unless the user is also in those groups. Browser login requires

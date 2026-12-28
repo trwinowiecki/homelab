@@ -14,12 +14,14 @@ ROOT = Path(__file__).resolve().parents[1]
 # template_path → output_path (relative to repo root)
 TEMPLATES: list[tuple[str, str]] = [
     ("adguard/dns-rewrites.yaml.tmpl", "adguard/dns-rewrites.yaml"),
+    ("adguard/dhcp-leases.yaml.tmpl", "adguard/dhcp-leases.yaml"),
     ("pangolin/site/blueprint.yaml.tmpl", "pangolin/site/blueprint.yaml"),
     ("obsv/scrape.yml.tmpl", "obsv/scrape.yml"),
     ("obsv/library-exporter.yaml.tmpl", "obsv/library-exporter.yaml"),
     ("arrstack/homepage/services.yaml.tmpl", "arrstack/homepage/services.yaml"),
     ("arrstack/seerr/bootstrap.yml.tmpl", "arrstack/seerr/bootstrap.yml"),
     ("jellyfin/bootstrap.yml.tmpl", "jellyfin/bootstrap.yml"),
+    ("infra/inventory.ini.tmpl", "infra/inventory.ini"),
 ]
 
 
@@ -45,6 +47,10 @@ def site_vars(site_env: Path) -> dict[str, str]:
         "SITE_ARRSTACK_IP",
         "SITE_ADGUARD_IP",
         "SITE_JELLYFIN_IP",
+        "SITE_DEPLOYER_IP",
+        "SITE_PVE_HOST",
+        "SITE_TRUENAS_IP",
+        "SITE_NEWT_IP",
         "SITE_HOUSEHOLD_EMAIL_1",
     ]
     missing = [k for k in required if not merged.get(k)]

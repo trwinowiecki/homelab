@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mediamap</title>
+  <script src="/static/echarts.min.js"></script>
+  <style>
+    :root {
+      --bg: #12141a;
+      --panel: #1a1d26;
+      --border: #2a2f3a;
+      --text: #e8eaed;
+      --muted: #9aa0a6;
+      --accent: #5b9fd4;
+      --danger: #d9534f;
+      --tv: #4a90d9;
+      --movies: #d4a017;
+      --books: #6aa84f;
+      --music: #b45f06;
+      --other: #888;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      padding: 0.75rem 1rem;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+      flex-wrap: wrap;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+    .meta { color: var(--muted); font-size: 0.85rem; }
+    button {
+      background: #243044;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 0.4rem 0.75rem;
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+    button:hover { border-color: var(--accent); }
+    button.danger { background: #3a1f1f; border-color: #6a3030; color: #f0c0c0; }
+    button.danger:hover { border-color: var(--danger); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 320px;
+      grid-template-rows: auto 1fr;
+      min-height: 0;
+    }
+    #breadcrumbs {
+      grid-column: 1 / -1;
+      padding: 0.5rem 1rem;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    #breadcrumbs a {
+      color: var(--accent);
+      text-decoration: none;
+      cursor: pointer;
+    }
+    #chart {
+      min-height: 0;
+      height: 100%;
+    }
+    aside {
+      border-left: 1px solid var(--border);
+      background: var(--panel);
+      padding: 1rem;
+      overflow: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+    aside h2 { margin: 0; font-size: 1rem; }
+    aside dl { margin: 0; font-size: 0.85rem; }
+    aside dt { color: var(--muted); margin-top: 0.4rem; }
+    aside dd { margin: 0.1rem 0 0; word-break: break-all; }
+    #largest {
+      grid-column: 1 / -1;
+      border-top: 1px solid var(--border);
+      max-height: 220px;
+      overflow: auto;
+      background: var(--panel);
+    }
+    #largest table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.8rem;
+    }
+    #largest th, #largest td {
+      text-align: left;
+      padding: 0.35rem 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    #largest th { color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--panel); }
+    #largest tr:hover { background: #222632; cursor: pointer; }
+    .badge {
+      display: inline-block;
+      padding: 0.1rem 0.4rem;
+      border-radius: 3px;
+      font-size: 0.75rem;
+      background: #2a2f3a;
+    }
+    .badge.tv { background: color-mix(in srgb, var(--tv) 30%, transparent); }
+    .badge.movies { background: color-mix(in srgb, var(--movies) 30%, transparent); }
+    .badge.books { background: color-mix(in srgb, var(--books) 30%, transparent); }
+    .badge.music { background: color-mix(in srgb, var(--music) 30%, transparent); }
+    dialog {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--panel);
+      color: var(--text);
+      padding: 0;
+      max-width: 560px;
+      width: 90vw;
+    }
+    dialog::backdrop { background: rgba(0,0,0,0.55); }
+    .dialog-body { padding: 1rem 1.25rem; }
+    .dialog-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 0.5rem;
+      padding: 0.75rem 1.25rem;
+      border-top: 1px solid var(--border);
+    }
+    .files {
+      max-height: 160px;
+      overflow: auto;
+      font-family: ui-monospace, monospace;
+      font-size: 0.75rem;
+      background: var(--bg);
+      padding: 0.5rem;
+      border-radius: 4px;
+    }
+    .error { color: #f0a0a0; font-size: 0.85rem; }
+    @media (max-width: 900px) {
+      main { grid-template-columns: 1fr; grid-template-rows: auto 50vh auto auto; }
+      aside { border-left: none; border-top: 1px solid var(--border); }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Mediamap</h1>
+    <span class="meta" id="scanMeta">Loading…</span>
+    <button type="button" id="rescanBtn">Rescan</button>
+  </header>
+  <main>
+    <div id="breadcrumbs"></div>
+    <div id="chart"></div>
+    <aside id="panel">
+      <h2>Selection</h2>
+      <p class="meta">Click a block in the treemap.</p>
+    </aside>
+    <div id="largest">
+      <table>
+        <thead>
+          <tr><th>Name</th><th>Category</th><th>Size</th><th>*arr</th></tr>
+        </thead>
+        <tbody id="largestBody"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <dialog id="confirmDialog">
+    <div class="dialog-body">
+      <h2 style="margin-top:0">Confirm delete</h2>
+      <p id="confirmSummary"></p>
+      <div class="files" id="confirmFiles"></div>
+      <p class="meta" id="confirmHint"></p>
+      <p class="error" id="confirmError" hidden></p>
+    </div>
+    <div class="dialog-actions">
+      <button type="button" id="confirmCancel">Cancel</button>
+      <button type="button" class="danger" id="confirmOk">Delete</button>
+    </div>
+  </dialog>
+
+  <script>
+    const CATEGORY_COLORS = {
+      tv: "#4a90d9",
+      movies: "#d4a017",
+      books: "#6aa84f",
+      music: "#b45f06",
+      usenet: "#9b59b6",
+      torrents: "#e67e22",
+      other: "#6b7280",
+    };
+
+    const chart = echarts.init(document.getElementById("chart"));
+    let rootTree = null;
+    let currentNode = null;
+    let trail = [];
+    let pendingPlan = null;
+    let uiUrls = { sonarr: "", radarr: "" };
+
+    function fmtBytes(n) {
+      if (n == null) return "—";
+      const u = ["B", "KB", "MB", "GB", "TB"];
+      let v = Number(n);
+      let i = 0;
+      while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+      return (i === 0 ? v : v.toFixed(v >= 10 ? 1 : 2)) + " " + u[i];
+    }
+
+    function toEcharts(node) {
+      const children = (node.children || []).filter(c => c.size > 0).map(toEcharts);
+      const item = {
+        name: node.name,
+        value: node.size,
+        path: node.path,
+        category: node.category || "other",
+        is_dir: node.is_dir,
+        arr: node.arr,
+        raw: node,
+        itemStyle: { color: CATEGORY_COLORS[node.category] || CATEGORY_COLORS.other },
+      };
+      if (children.length) item.children = children;
+      return item;
+    }
+
+    function renderChart(node) {
+      currentNode = node;
+      const data = toEcharts(node);
+      chart.setOption({
+        tooltip: {
+          appendToBody: true,
+          confine: true,
+          formatter(info) {
+            const d = info.data || {};
+            const name = info.name || d.name || "";
+            if (!name && info.value == null) return "";
+            const arr = d.arr ? ` · ${d.arr.kind}` : "";
+            return `${name}<br/>${fmtBytes(info.value)}${arr}`;
+          },
+        },
+        series: [{
+          type: "treemap",
+          data: data.children || [data],
+          leafDepth: 1,
+          roam: false,
+          breadcrumb: { show: false },
+          label: {
+            show: true,
+            formatter: "{b}",
+            color: "#fff",
+            textBorderColor: "rgba(0,0,0,0.45)",
+            textBorderWidth: 2,
+          },
+          upperLabel: { show: true, height: 22, color: "#ddd" },
+          levels: [
+            { itemStyle: { borderColor: "#12141a", borderWidth: 3, gapWidth: 3 } },
+            { itemStyle: { borderColor: "#1a1d26", borderWidth: 1, gapWidth: 1 } },
+          ],
+        }],
+      }, true);
+      renderBreadcrumbs();
+      renderPanel(node);
+    }
+
+    function renderBreadcrumbs() {
+      const el = document.getElementById("breadcrumbs");
+      const parts = trail.concat([{ name: currentNode.name, node: currentNode }]);
+      el.innerHTML = parts.map((p, i) => {
+        if (i === parts.length - 1) return `<span>${escapeHtml(p.name)}</span>`;
+        return `<a data-idx="${i}">${escapeHtml(p.name)}</a>`;
+      }).join(" / ");
+      el.querySelectorAll("a").forEach(a => {
+        a.addEventListener("click", () => {
+          const idx = Number(a.dataset.idx);
+          const target = parts[idx].node;
+          trail = parts.slice(0, idx).map(p => ({ name: p.name, node: p.node }));
+          renderChart(target);
+        });
+      });
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+      })[c]);
+    }
+
+    function arrLink(arr) {
+      if (!arr) return "";
+      if (arr.seriesId && uiUrls.sonarr) {
+        return `<a href="${uiUrls.sonarr}/series/${arr.seriesId}" target="_blank" rel="noopener">Open in Sonarr</a>`;
+      }
+      if (arr.movieId && uiUrls.radarr) {
+        return `<a href="${uiUrls.radarr}/movie/${arr.movieId}" target="_blank" rel="noopener">Open in Radarr</a>`;
+      }
+      return "";
+    }
+
+    function renderPanel(node) {
+      const panel = document.getElementById("panel");
+      const arr = node.arr;
+      const monitored = arr && arr.monitored != null ? (arr.monitored ? "yes" : "no") : "—";
+      panel.innerHTML = `
+        <h2>${escapeHtml(node.name)}</h2>
+        <dl>
+          <dt>Path</dt><dd>${escapeHtml(node.path)}</dd>
+          <dt>Size</dt><dd>${fmtBytes(node.size)}</dd>
+          <dt>Category</dt><dd><span class="badge ${escapeHtml(node.category || "other")}">${escapeHtml(node.category || "other")}</span></dd>
+          <dt>*arr</dt><dd>${arr ? escapeHtml(arr.kind) + (arr.title ? " — " + escapeHtml(arr.title) : "") : "unmanaged"}</dd>
+          <dt>Monitored</dt><dd>${monitored}</dd>
+          <dt>Link</dt><dd>${arrLink(arr) || "—"}</dd>
+        </dl>
+        <button type="button" class="danger" id="deleteBtn">Delete…</button>
+        <p class="meta">Deletes unmonitor in Sonarr/Radarr first, then remove files. Unmanaged paths need an extra confirm.</p>
+      `;
+      document.getElementById("deleteBtn").addEventListener("click", () => openDelete(node));
+    }
+
+    function renderLargest(items) {
+      const body = document.getElementById("largestBody");
+      body.innerHTML = "";
+      (items || []).slice(0, 40).forEach(item => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${escapeHtml(item.name)}</td>
+          <td><span class="badge ${escapeHtml(item.category || "other")}">${escapeHtml(item.category || "other")}</span></td>
+          <td>${fmtBytes(item.size)}</td>
+          <td>${item.arr ? escapeHtml(item.arr.kind) : "—"}</td>
+        `;
+        tr.addEventListener("click", () => selectByPath(item.path));
+        body.appendChild(tr);
+      });
+    }
+
+    function findNode(node, path) {
+      if (node.path === path) return node;
+      for (const c of node.children || []) {
+        const found = findNode(c, path);
+        if (found) return found;
+      }
+      return null;
+    }
+
+    function selectByPath(path) {
+      if (!rootTree) return;
+      const node = findNode(rootTree, path);
+      if (!node) return;
+      // Build trail from root to parent.
+      const chain = [];
+      function walk(n, stack) {
+        if (n.path === path) { chain.push(...stack, n); return true; }
+        for (const c of n.children || []) {
+          if (walk(c, stack.concat([n]))) return true;
+        }
+        return false;
+      }
+      walk(rootTree, []);
+      if (!chain.length) return;
+      trail = chain.slice(0, -1).map(n => ({ name: n.name, node: n }));
+      // Drill to parent if file, else to node.
+      const target = node.is_dir ? node : (chain.length > 1 ? chain[chain.length - 2] : node);
+      if (!node.is_dir && chain.length > 1) {
+        trail = chain.slice(0, -2).map(n => ({ name: n.name, node: n }));
+      }
+      renderChart(target);
+      if (!node.is_dir) renderPanel(node);
+    }
+
+    chart.on("click", params => {
+      const d = params.data;
+      if (!d || !d.raw) return;
+      if (d.raw.is_dir && (d.raw.children || []).length) {
+        trail.push({ name: currentNode.name, node: currentNode });
+        renderChart(d.raw);
+      } else {
+        renderPanel(d.raw);
+      }
+    });
+
+    async function loadTree() {
+      const res = await fetch("/api/tree");
+      if (res.status === 503) {
+        document.getElementById("scanMeta").textContent = "Scanning… (no cache yet)";
+        setTimeout(loadTree, 2000);
+        return;
+      }
+      if (!res.ok) {
+        document.getElementById("scanMeta").textContent = "Failed to load tree";
+        return;
+      }
+      const data = await res.json();
+      rootTree = data.tree;
+      uiUrls.sonarr = (data.status && data.status.sonarr_ui) || "";
+      uiUrls.radarr = (data.status && data.status.radarr_ui) || "";
+      const scanned = data.scanned_at ? new Date(data.scanned_at).toLocaleString() : "—";
+      const scanning = data.status && data.status.scanning ? " · scanning…" : "";
+      const err = data.status && data.status.last_error ? ` · error: ${data.status.last_error}` : "";
+      document.getElementById("scanMeta").textContent =
+        `${fmtBytes(rootTree.size)} · scanned ${scanned}${scanning}${err}`;
+      trail = [];
+      renderChart(rootTree);
+      renderLargest(data.largest || []);
+      if (data.status && data.status.scanning) setTimeout(loadTree, 3000);
+    }
+
+    document.getElementById("rescanBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("rescanBtn");
+      btn.disabled = true;
+      await fetch("/api/rescan", {
+        method: "POST",
+        headers: { "X-Mediamap-Confirm": "1" },
+      });
+      btn.disabled = false;
+      document.getElementById("scanMeta").textContent = "Rescan queued…";
+      setTimeout(loadTree, 1500);
+    });
+
+    async function openDelete(node) {
+      pendingPlan = null;
+      const dialog = document.getElementById("confirmDialog");
+      document.getElementById("confirmError").hidden = true;
+      document.getElementById("confirmSummary").textContent = "Preparing…";
+      document.getElementById("confirmFiles").textContent = "";
+      document.getElementById("confirmHint").textContent = "";
+      dialog.showModal();
+      let plan = {};
+      try {
+        const res = await fetch("/api/preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ path: node.path }),
+        });
+        const text = await res.text();
+        try { plan = text ? JSON.parse(text) : {}; } catch (_) { plan = { error: text || "Invalid response" }; }
+        if (!res.ok) {
+          document.getElementById("confirmSummary").textContent = plan.error || `Preview failed (HTTP ${res.status})`;
+          return;
+        }
+      } catch (err) {
+        document.getElementById("confirmSummary").textContent = `Preview failed: ${err}`;
+        return;
+      }
+      pendingPlan = plan;
+      pendingPlan._node = node;
+      const actionDesc = plan.kind === "arr"
+        ? `Unmonitor + delete via ${plan.match_kind} (${plan.actions.length} API calls)`
+        : "Plain filesystem delete (not managed by Sonarr/Radarr)";
+      document.getElementById("confirmSummary").textContent =
+        `${plan.title || node.name}: free ${fmtBytes(plan.bytes)}. ${actionDesc}.`;
+      document.getElementById("confirmFiles").textContent =
+        (plan.files || []).slice(0, 50).join("\n") || plan.path;
+      document.getElementById("confirmHint").textContent = plan.kind === "fs"
+        ? "This path is unmanaged. Confirm will send confirm_fs=true."
+        : "Item stays in the *arr library, unmonitored, so it will not redownload.";
+    }
+
+    document.getElementById("confirmCancel").addEventListener("click", () => {
+      document.getElementById("confirmDialog").close();
+    });
+
+    document.getElementById("confirmOk").addEventListener("click", async () => {
+      if (!pendingPlan) return;
+      const errEl = document.getElementById("confirmError");
+      errEl.hidden = true;
+      const body = {
+        path: pendingPlan.path,
+        bytes: pendingPlan.bytes,
+        is_dir: !!(pendingPlan._node && pendingPlan._node.is_dir),
+      };
+      if (pendingPlan.kind === "fs") body.confirm_fs = true;
+      const res = await fetch("/api/delete", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Mediamap-Confirm": "1",
+        },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        errEl.textContent = data.error || "Delete failed";
+        errEl.hidden = false;
+        return;
+      }
+      document.getElementById("confirmDialog").close();
+      document.getElementById("scanMeta").textContent = "Deleted — refreshing…";
+      setTimeout(loadTree, 2000);
+    });
+
+    window.addEventListener("resize", () => chart.resize());
+    loadTree();
+  </script>
+</body>
+</html>

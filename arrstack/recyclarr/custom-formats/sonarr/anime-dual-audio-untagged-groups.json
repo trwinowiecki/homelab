@@ -1,0 +1,16 @@
+{
+  "trash_id": "homelab-anime-dual-audio-untagged-groups",
+  "name": "Anime Dual Audio (Untagged Groups)",
+  "includeCustomFormatWhenRenaming": false,
+  "specifications": [
+    {
+      "name": "LostYears",
+      "implementation": "ReleaseGroupSpecification",
+      "negate": false,
+      "required": false,
+      "fields": {
+        "value": "^(LostYears)$"
+      }
+    }
+  ]
+}

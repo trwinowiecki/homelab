@@ -1,0 +1,19 @@
+# Rendered from secrets/site.env by scripts/render_site_templates.py
+# Do not edit inventory.ini by hand — change site.env and re-render.
+
+[pve]
+proxmox ansible_host=${SITE_PVE_HOST} ansible_user=root
+
+[truenas]
+nas ansible_host=${SITE_TRUENAS_IP} ansible_user=taylor
+
+[pangolin_vps]
+pangolin ansible_host=${SITE_PANGOLIN_VPS_IP} ansible_user=root
+
+# Direct SSH unused today: the deployer role runs on [pve] via pct.
+# Keep the group for tagging/limit; local connection avoids accidental SSH.
+[deployer]
+deployer_ct ansible_connection=local ansible_python_interpreter=auto_silent
+
+[lxc:children]
+deployer

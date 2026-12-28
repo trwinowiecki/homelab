@@ -20,6 +20,7 @@ Observability is a **separate** Compose project under `obsv/`.
 | Audiobookshelf | Phone playback |
 | Mixarr | Lidarr music discovery |
 | Mealie | Recipe manager and meal planner (shopping via OurGroceries) |
+| Mediamap | NAS treemap + Sonarr/Radarr-aware delete (`storage.<lan-domain>`, admin) |
 | Homepage | Dashboard tiles (YAML in git) |
 | Portainer | Container restart / stack management |
 
@@ -69,6 +70,18 @@ Bootstrap sets `path_remap` to map host download paths (`FOLDER_FOR_DOWNLOADS`) 
 inside the Bindery container when qBittorrent reports host paths.
 
 If content was previously under `media/audio`, move it to `media/books` on the NAS once.
+
+### Mediamap (NAS treemap)
+
+Admin UI at `https://storage.<lan-domain>` (Caddy `auth_admin`). Shows a WinDirStat-style
+treemap of the whole CIFS share (`/data` → host `/mnt/media`: library under `media/`, plus
+`usenet/` and `torrents/` leftovers). Sonarr/Radarr matching applies under `media/`. Delete
+unmonitors the item, then removes files through the *arr APIs so nothing is redownloaded.
+Unmanaged paths (usenet/torrents/books/music) need an extra confirm and delete on the
+filesystem. Scan cache lives in `${FOLDER_FOR_DATA}/mediamap/scan.json`.
+
+Optional: set `JELLYFIN_URL` (e.g. `http://<jellyfin-host>:8096`) so deletes trigger a Jellyfin
+library refresh. `JELLYFIN_API_KEY` comes from `arrstack.auto.env`.
 
 ## Network
 
@@ -250,6 +263,10 @@ Deploy waits up to 60s for Gluetun, then continues without qBittorrent if still 
 - **Port conflict:** if deploy fails with `Bind for 0.0.0.0:5055 failed`, the old Jellyseerr
   container is still running. Remove it: `docker rm -f jellyseerr`, then re-run deploy.
   (`./deploy.sh arrstack` does this automatically.)
+- **Running but unreachable:** Docker 29 can leave Seerr (or Authentik) with
+  `NetworkSettings.Networks` empty after a boot-time bind of `LOCAL_DOCKER_IP` fails.
+  The process stays up on loopback only. `./deploy.sh arrstack` removes those
+  stranded containers so compose recreates them on `mediastack`.
 - Seerr runs as UID **1000**. Before first start:  
   `chown -R 1000:1000 /arrstack/config/jellyseerr`  
   (`deploy.sh arrstack` does this when the dir exists.)
@@ -271,22 +288,49 @@ Each deploy runs `recyclarr sync`, then prunes any other quality profiles:
 
 | App | Profiles kept |
 | --- | --- |
-| Sonarr | `WEB-1080p`, `WEB-2160p`, `Any`, `Low (720p)` |
-| Radarr | `HD Bluray + WEB`, `UHD Bluray + WEB`, `Any`, `Low (720p)` |
+| Sonarr | `WEB-1080p`, `WEB-1080p (Anime)`, `WEB-2160p`, `Any`, `Low (720p)` |
+| Radarr | `HD Bluray + WEB`, `HD Bluray + WEB (Anime)`, `UHD Bluray + WEB`, `Any`, `Low (720p)` |
 
 `Low (720p)` is a manual Recyclarr profile (not TRaSH-backed). Assign it per item in
 Sonarr/Radarr or Seerr's advanced request options. Changing an existing item to this
 profile does **not** shrink files — Sonarr/Radarr never downgrade. Delete the files and
 re-search. After media snapshots are excluded (F-37), that delete frees NAS space immediately.
 
+`WEB-1080p (Anime)` and `HD Bluray + WEB (Anime)` are Recyclarr variants of the matching
+1080p profiles. Same qualities and scores, plus TRaSH `Anime Dual Audio` (+2000) and
+`Dubs Only` (−10000). Sonarr grabs the first available release, then upgrades when a
+Japanese+English dual-audio release appears. Both Sonarr and Radarr use the shared root
+`/data/media/anime`. Seerr routes anime TV there automatically; set anime movies to the
+Radarr anime profile and that folder per title.
+
+TRaSH `Anime Dual Audio` matches **release titles only** (Sonarr custom formats cannot
+inspect a file's audio tracks). Groups that ship dual audio without `Dual-Audio` in the
+name (for example some LostYears releases) therefore score 0, and a Japanese-only WEB
+Tier release (~1700) can replace them. Two mitigations:
+
+1. Local Recyclarr CF `Anime Dual Audio (Untagged Groups)`
+   (`homelab-anime-dual-audio-untagged-groups`, +2000 on the anime profiles only). JSON
+   lives under [arrstack/recyclarr/custom-formats/](../arrstack/recyclarr/custom-formats/);
+   add another `ReleaseGroupSpecification` entry when a new group needs the same boost.
+2. `scripts/lock_dual_audio.py` (hourly via `/etc/cron.d/anime-dual-audio-lock`, and at
+   the end of `./deploy.sh arrstack`) unmonitors anime episodes/movies whose imported
+   file already has English plus Japanese/Chinese/Korean audio. Re-monitor in the UI to
+   allow another search.
+
+Attack on Titan also has a series-scoped Sonarr release profile
+`AoT S2 absolute-title guard` (tag `aot-numbering`) that ignores
+`(Shingeki no Kyojin S2) - 01` titles so absolute-numbered S2E01 releases are not
+mis-mapped onto S01E01.
+
+
 Seerr HD/4K routing (after init):
 
-| Seerr instance | Quality profile |
-| --- | --- |
-| Sonarr (HD) | `WEB-1080p` |
-| Sonarr 4K | `WEB-2160p` |
-| Radarr (HD) | `HD Bluray + WEB` |
-| Radarr 4K | `UHD Bluray + WEB` |
+| Seerr instance | Quality profile | Anime profile / folder |
+| --- | --- | --- |
+| Sonarr (HD) | `WEB-1080p` | `WEB-1080p (Anime)` → `/data/media/anime` |
+| Sonarr 4K | `WEB-2160p` | `WEB-1080p (Anime)` → `/data/media/anime` |
+| Radarr (HD) | `HD Bluray + WEB` | (manual per title) |
+| Radarr 4K | `UHD Bluray + WEB` | (manual per title) |
 
 Profiles still assigned to existing series/movies are not deleted (prune logs a warning).
 

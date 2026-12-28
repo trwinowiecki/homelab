@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://schemas.recyclarr.dev/latest/settings-schema.json
+# Local custom formats live under custom-formats/{sonarr,radarr}/.
+# Paths are relative to this Recyclarr config directory (/config in the container).
+---
+resource_providers:
+  - name: homelab-sonarr-cfs
+    type: custom-formats
+    path: custom-formats/sonarr
+    service: sonarr
+  - name: homelab-radarr-cfs
+    type: custom-formats
+    path: custom-formats/radarr
+    service: radarr

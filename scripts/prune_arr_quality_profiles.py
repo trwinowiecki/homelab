@@ -15,8 +15,18 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from bootstrap.common import request_raw, resolved_api_keys, service_url  # noqa: E402
 
 ALLOWLISTS: dict[str, frozenset[str]] = {
-    "sonarr": frozenset({"WEB-1080p", "WEB-2160p", "Any", "Low (720p)"}),
-    "radarr": frozenset({"HD Bluray + WEB", "UHD Bluray + WEB", "Any", "Low (720p)"}),
+    "sonarr": frozenset(
+        {"WEB-1080p", "WEB-1080p (Anime)", "WEB-2160p", "Any", "Low (720p)"}
+    ),
+    "radarr": frozenset(
+        {
+            "HD Bluray + WEB",
+            "HD Bluray + WEB (Anime)",
+            "UHD Bluray + WEB",
+            "Any",
+            "Low (720p)",
+        }
+    ),
 }
 
 APPS: dict[str, tuple[str, int, str]] = {
