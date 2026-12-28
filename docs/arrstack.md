@@ -298,9 +298,10 @@ re-search. After media snapshots are excluded (F-37), that delete frees NAS spac
 
 `WEB-1080p (Anime)` and `HD Bluray + WEB (Anime)` are Recyclarr variants of the matching
 1080p profiles. Same qualities and scores, plus TRaSH `Anime Dual Audio` (+2000) and
-`Dubs Only` (−10000). Sonarr grabs the first available release, then upgrades when a
-Japanese+English dual-audio release appears. Both Sonarr and Radarr use the shared root
-`/data/media/anime`. Seerr routes anime TV there automatically; set anime movies to the
+`Dubs Only` (−10000). `Language: Not Original` is scored 0 on the anime profiles (TRaSH
+default −10000 was beating Dual). Sonarr grabs the first available release, then upgrades
+when a Japanese+English dual-audio release appears. Both Sonarr and Radarr use the shared
+root `/data/media/anime`. Seerr routes anime TV there automatically; set anime movies to the
 Radarr anime profile and that folder per title.
 
 TRaSH `Anime Dual Audio` matches **release titles only** (Sonarr custom formats cannot
@@ -316,6 +317,14 @@ Tier release (~1700) can replace them. Two mitigations:
    the end of `./deploy.sh arrstack`) unmonitors anime episodes/movies whose imported
    file already has English plus Japanese/Chinese/Korean audio. Re-monitor in the UI to
    allow another search.
+
+SABnzbd `no_dupes=1` also blocks a Dual NZB if the same title already sits in SAB history
+(including the archive) from a prior download that never imported. Clear those Dual
+history rows (or the matching archive entries) before re-searching, then prefer Dual over
+Japanese-only WEB fallbacks such as FROGWeb. Sonarr/Prowlarr already pass NZBs to SAB over
+the Docker network (`http://prowlarr:9696/…`); do not hand SAB a host-local
+`http://127.0.0.1:9696/…` addurl — the SAB container cannot fetch that and stalls at
+“Grabbing 0%”.
 
 Attack on Titan also has a series-scoped Sonarr release profile
 `AoT S2 absolute-title guard` (tag `aot-numbering`) that ignores
