@@ -1,0 +1,42 @@
+---
+description: Require feature branches, PRs, and CI before merging to main
+alwaysApply: true
+---
+
+# Feature branches
+
+GitHub Actions (`ci` / `validate`, Renovate, `deploy-now`) run on `trwinowiecki/homelab`.
+Feature work belongs in a clone of that repo, usually `/home/taylor/projects/homelab-public`.
+
+## Before editing
+
+1. If this workspace is the private `gitops-refactor` tree, switch to the public clone.
+2. `git fetch origin`
+3. If HEAD is `main` or a leftover branch, create a feature branch from updated `origin/main`:
+
+```bash
+git fetch origin
+git checkout -b feat/short-name origin/main
+```
+
+4. Use `feat/`, `fix/`, or `chore/`. One feature per branch.
+
+Example: DHCP lease tests belong on `fix/adguard-dhcp-leases`, not on `main`.
+
+## Never
+
+- Commit or push to `main`
+- Start new work on `main`
+- Push `gitops-refactor`, `pre-gitops-baseline`, or any history that contains the private init commit
+
+## Finish
+
+When the user asks to commit, ship, or finish the feature:
+
+1. Commit on the feature branch
+2. Push the branch
+3. Open a PR against `main` so `validate` runs
+4. Merge only after `validate` succeeds; prefer squash merge
+5. Leave a failing PR unmerged
+
+Override only if the user explicitly says to commit or push on `main`.

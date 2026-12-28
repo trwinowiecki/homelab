@@ -49,6 +49,17 @@ applications (Traefik, Authentik, Jellyfin, Plex, Headscale, CrowdSec, Grafana, 
 as a description of this deployment. Do not assume a service exists because the upstream doc mentions it.
 The root [README.md](README.md) is the entry point for this homelab.
 
+## Git workflow
+
+GitHub Actions run on `trwinowiecki/homelab`. Do feature work in a clone of that
+repo (usually `/home/taylor/projects/homelab-public`), on a branch from updated
+`origin/main` (`feat/…`, `fix/…`, or `chore/…`). Do not commit or push to `main`.
+
+Commit only when asked. Keep commits focused, signed, and free of plaintext
+secrets. Push the feature branch, open a PR, and merge only after the `validate`
+check passes. Prefer squash merge. The private `gitops-refactor` /
+`pre-gitops-baseline` history must never be pushed.
+
 ## The deployment lives at `/mnt/config`, not here
 
 Both restart scripts begin with `FOLDER_FOR_YAMLS=/mnt/config` and `cd` there before doing anything.
