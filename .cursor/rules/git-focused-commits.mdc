@@ -1,0 +1,28 @@
+---
+description: Keep commits small, separate, signed, and free of plaintext secrets
+alwaysApply: true
+---
+
+# Focused commits
+
+Commit only when the user asks.
+
+When committing:
+
+- Stay on the feature branch
+- One concern per commit
+- Split unrelated work instead of one mixed commit
+- Sign the commit
+- Never stage plaintext `.env`, `secrets/site.env`, `arrstack.auto.env`, or other gitignored secrets
+- Refer to secrets by variable name in the message (`VPN_PASSWORD`, `api_key`)
+
+## Example
+
+Good:
+
+1. `fix: pin Jellyfin LDAP bind timeout`
+2. `docs: note LDAP timeout in identity deploy`
+
+Bad:
+
+- One commit that changes Jellyfin LDAP, Recyclarr profiles, and Homepage tiles
