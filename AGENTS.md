@@ -26,6 +26,7 @@ Key files for the media stack:
 | Mealie (`docker-compose.yaml`) | Self-hosted recipe manager and meal planner; shopping lists are staging only — OurGroceries owns shopping. |
 | `mealie-og-sync` (`docker-compose.yaml`) | Phone bookmark sync: Mealie staging list → OurGroceries store lists via `scripts/sync_mealie_ourgroceries.py`. |
 | `arrstack/mealie-og-sync.yaml` | Default store + optional overrides; OG history handles per-item routing. |
+| `mediamap` (`docker-compose.yaml`) | NAS treemap UI + Sonarr/Radarr-aware delete (`scripts/mediamap_server.py`); `storage.<lan-domain>`. |
 | `restart_no_sudo.sh` | Nuclear redeploy (prune + image cleanup). Prefer `./deploy.sh arrstack`. |
 | `docs/arrstack.md` | Stack overview, usenet shopping list, first-time steps. |
 
@@ -84,7 +85,7 @@ pushes filter config into CT 102 instead.
 | `./deploy.sh jellyfin` | Jellyfin on CT 104 (isolated compose + plugin/LDAP bootstrap) |
 | `./deploy.sh arrstack` | Compose, restart scripts, `arrstack/` configs, seed keys, `compose up -d`, bootstrap |
 | `./deploy.sh pve` | node_exporter, LVM textfile, thin-pool cron, webhook file on the hypervisor |
-| `./deploy.sh adguard` | `adguard/filters.yaml` + `dns-rewrites.yaml` onto CT 102, brief restart |
+| `./deploy.sh adguard` | filters, DNS rewrites, DHCP static leases onto CT 102, brief restart |
 | `./deploy.sh --dry-run obsv pve` | Print commands, change nothing |
 
 `restart_no_sudo.sh` remains the nuclear option: it prunes stopped containers, unused

@@ -420,6 +420,38 @@ services:
       - mediastack
 
   ###########################################################################
+  ##  Mediamap — NAS treemap + Sonarr/Radarr-aware delete (homelab custom)
+  ##  scripts/mediamap_server.py
+  ###########################################################################
+  mediamap:
+    build:
+      context: scripts
+      dockerfile: mediamap/Dockerfile
+    container_name: mediamap
+    logging: *default-logging
+    restart: unless-stopped
+    ports:
+      - 127.0.0.1:${WEBUI_PORT_MEDIAMAP:?err}:9927
+    volumes:
+      - ${FOLDER_FOR_MEDIA:?err}:/data
+      - ${FOLDER_FOR_DATA:?err}/mediamap:/config
+    environment:
+      - MEDIAMAP_MEDIA_ROOT=/data
+      - MEDIAMAP_CACHE=/config/scan.json
+      - SONARR_URL=http://sonarr:8989
+      - RADARR_URL=http://radarr:7878
+      - SONARR_UI_URL=https://sonarr.${IDENTITY_LAN_DOMAIN:?err}
+      - RADARR_UI_URL=https://radarr.${IDENTITY_LAN_DOMAIN:?err}
+      - JELLYFIN_URL=${JELLYFIN_URL:-}
+      - TZ=${TIMEZONE:?err}
+    env_file: *arrstack-auto-env
+    networks:
+      - mediastack
+    depends_on:
+      - sonarr
+      - radarr
+
+  ###########################################################################
   ##  Mealie → OurGroceries sync — phone bookmark trigger for staging list
   ###########################################################################
   mealie-og-sync:
