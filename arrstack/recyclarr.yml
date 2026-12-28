@@ -9,7 +9,13 @@ sonarr:
     quality_definition:
       type: series
     quality_profiles:
+      # Explicit names required when the same trash_id is reused for a variant.
       - trash_id: 72dae194fc92bf828f32cde7744e51a1  # WEB-1080p
+        name: WEB-1080p
+        reset_unmatched_scores:
+          enabled: true
+      - trash_id: 72dae194fc92bf828f32cde7744e51a1  # WEB-1080p → anime dual-audio variant
+        name: WEB-1080p (Anime)
         reset_unmatched_scores:
           enabled: true
       - trash_id: d1498e7d189fbe6c7110ceaabb7473e6  # WEB-2160p
@@ -62,6 +68,24 @@ sonarr:
         assign_scores_to:
           - name: Low (720p)
             score: 100
+      # Prefer JA+EN dual audio; grab first available, then upgrade. Reject EN-only.
+      - trash_ids:
+          - 418f50b10f1907201b6cfdf881f467b7  # Anime Dual Audio
+        assign_scores_to:
+          - name: WEB-1080p (Anime)
+            score: 2000
+      # Title-only Dual Audio misses groups that ship dual tracks without the tag.
+      - trash_ids:
+          - homelab-anime-dual-audio-untagged-groups  # local CF (LostYears, …)
+        assign_scores_to:
+          - name: WEB-1080p (Anime)
+            score: 2000
+      - trash_ids:
+          - 9c14d194486c4014d422adc64092d794  # Dubs Only
+        assign_scores_to:
+          - name: WEB-1080p (Anime)
+            score: -10000
+
     media_management:
       propers_and_repacks: do_not_prefer
 
@@ -74,6 +98,11 @@ radarr:
       type: movie
     quality_profiles:
       - trash_id: d1d67249d3890e49bc12e275d989a7e9  # HD Bluray + WEB
+        name: HD Bluray + WEB
+        reset_unmatched_scores:
+          enabled: true
+      - trash_id: d1d67249d3890e49bc12e275d989a7e9  # HD Bluray + WEB → anime dual-audio variant
+        name: HD Bluray + WEB (Anime)
         reset_unmatched_scores:
           enabled: true
       - trash_id: 64fb5f9858489bdac2af690e27c8f42f  # UHD Bluray + WEB
@@ -124,5 +153,21 @@ radarr:
         assign_scores_to:
           - name: Low (720p)
             score: 100
+      - trash_ids:
+          - 4a3b087eea2ce012fcc1ce319259a3be  # Anime Dual Audio
+        assign_scores_to:
+          - name: HD Bluray + WEB (Anime)
+            score: 2000
+      - trash_ids:
+          - homelab-anime-dual-audio-untagged-groups  # local CF (LostYears, …)
+        assign_scores_to:
+          - name: HD Bluray + WEB (Anime)
+            score: 2000
+      - trash_ids:
+          - b23eae459cc960816f2d6ba84af45055  # Dubs Only
+        assign_scores_to:
+          - name: HD Bluray + WEB (Anime)
+            score: -10000
+
     media_management:
       propers_and_repacks: do_not_prefer

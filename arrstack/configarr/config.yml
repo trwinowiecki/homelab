@@ -8,6 +8,7 @@ sonarr:
     api_key: !env SONARR_API_KEY
     root_folders:
       - /data/media/tv
+      - /data/media/anime
     download_clients:
       data:
         - name: SABnzbd
@@ -70,6 +71,7 @@ radarr:
     api_key: !env RADARR_API_KEY
     root_folders:
       - /data/media/movies
+      - /data/media/anime
     download_clients:
       data:
         - name: SABnzbd

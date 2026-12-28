@@ -176,6 +176,36 @@ def build_instance_body(
             body["activeLanguageProfileId"] = lang_profiles[0]["id"]
         body["seriesType"] = "standard"
         body["animeSeriesType"] = "anime"
+
+        anime_profile_name = instance_spec.get("anime_quality_profile") or ""
+        anime_root = instance_spec.get("anime_root_folder") or ""
+        if anime_profile_name or anime_root:
+            if anime_profile_name:
+                anime_profile = pick_profile(profiles, anime_profile_name)
+                if not anime_profile:
+                    print(
+                        f"seerr: {kind} anime profile {anime_profile_name!r} "
+                        "not found on server"
+                    )
+                    return None
+                body["activeAnimeProfileId"] = anime_profile["id"]
+                body["activeAnimeProfileName"] = anime_profile["name"]
+            if anime_root:
+                anime_folder = pick_root_folder(root_folders, anime_root)
+                if not anime_folder:
+                    print(
+                        f"seerr: {kind} anime root folder {anime_root!r} "
+                        "not found on server"
+                    )
+                    return None
+                anime_path = (
+                    anime_folder["path"]
+                    if isinstance(anime_folder, dict)
+                    else str(anime_folder)
+                )
+                body["activeAnimeDirectory"] = anime_path
+            if lang_profiles:
+                body["activeAnimeLanguageProfileId"] = lang_profiles[0]["id"]
     if kind == "radarr":
         body["minimumAvailability"] = "released"
     return body
