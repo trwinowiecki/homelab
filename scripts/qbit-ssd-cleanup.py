@@ -25,6 +25,9 @@ LOG_PATH = Path(os.environ.get("LOG_PATH", "/var/log/qbit-ssd-cleanup.log"))
 
 MAX_RATIO = float(os.environ.get("MAX_RATIO", "1.0"))
 MAX_SEEDING_SECS = int(os.environ.get("MAX_SEEDING_SECS", str(4320 * 60)))
+# When guest rootfs used% reaches this, delete SSD torrents whose largest
+# video already exists on the NAS (unique byte size) even before share limits.
+DISK_PRESSURE_PCT = float(os.environ.get("DISK_PRESSURE_PCT", "90"))
 # qBittorrent defaults; 0 disables resume/load (BT_backup fails on restart).
 TORRENT_FILE_SIZE_LIMIT = int(os.environ.get("TORRENT_FILE_SIZE_LIMIT", "104857600"))
 BDECODE_DEPTH_LIMIT = int(os.environ.get("BDECODE_DEPTH_LIMIT", "100"))
@@ -255,6 +258,87 @@ def nas_has_same_video(video: Path) -> bool:
     except (subprocess.SubprocessError, OSError):
         return False
     return bool(out.strip())
+
+
+def nas_has_unique_size(video: Path) -> bool:
+    """True when exactly one NAS file has this byte size.
+
+    Sonarr/Radarr rename on import, so name+size matching misses most
+    seeding copies. Unique size under MEDIA_ROOT is strong enough for
+    emergency reclaim when the guest rootfs is nearly full.
+    """
+    try:
+        size = video.stat().st_size
+    except OSError:
+        return False
+    if size <= 0:
+        return False
+    try:
+        out = subprocess.check_output(
+            ["find", str(MEDIA_ROOT), "-type", "f", "-size", f"{size}c"],
+            stderr=subprocess.DEVNULL,
+            timeout=120,
+            text=True,
+        )
+    except (subprocess.SubprocessError, OSError):
+        return False
+    matches = [line for line in out.splitlines() if line.strip()]
+    return len(matches) == 1
+
+
+def rootfs_used_pct(path: str = "/") -> float | None:
+    """Parse `df -P` used% for path. None when df fails."""
+    try:
+        out = subprocess.check_output(
+            ["df", "-P", path],
+            stderr=subprocess.DEVNULL,
+            timeout=15,
+            text=True,
+        )
+    except (subprocess.SubprocessError, OSError):
+        return None
+    lines = out.splitlines()
+    if len(lines) < 2:
+        return None
+    parts = lines[1].split()
+    if len(parts) < 5:
+        return None
+    pct = parts[4].rstrip("%")
+    try:
+        return float(pct)
+    except ValueError:
+        return None
+
+
+_READ_DF = object()
+
+
+def disk_under_pressure(used_pct: float | None | object = _READ_DF) -> bool:
+    """True when guest rootfs used% is at or above DISK_PRESSURE_PCT.
+
+    Pass a numeric used% for tests. Omit the arg to read `df /`. Explicit
+    None means df failed / unknown → not under pressure.
+    """
+    if used_pct is _READ_DF:
+        used_pct = rootfs_used_pct("/")
+    if used_pct is None:
+        return False
+    return float(used_pct) >= DISK_PRESSURE_PCT
+
+
+def should_emergency_reclaim(
+    torrent: dict,
+    *,
+    pressure: bool,
+    nas_duped: bool,
+) -> bool:
+    """Delete seeding SSD data early when the guest disk is critical.
+
+    Share-limit + history remains the normal path. Under pressure, a unique
+    NAS size match is enough even before ratio/seed-time limits.
+    """
+    del torrent  # reserved for future state filters; pressure+nas_duped decide today
+    return bool(pressure and nas_duped)
 
 
 def delete_torrent(info_hash: str, content_path: str) -> None:
@@ -554,11 +638,30 @@ def main() -> int:
     if sab_dirs is not None:
         tracked_dirs |= sab_dirs
     deleted = 0
+    pressure = disk_under_pressure()
+    if pressure:
+        log(f"disk pressure: rootfs used% >= {DISK_PRESSURE_PCT}; enabling NAS unique-size reclaim")
 
     for torrent in torrents:
         save_path = torrent.get("save_path") or ""
         content_path = torrent.get("content_path") or save_path
         if not on_ssd_path(save_path) and not on_ssd_path(content_path):
+            continue
+
+        # Never touch incomplete/ — active downloads and partials.
+        if "incomplete" in save_path or "incomplete" in content_path:
+            continue
+
+        info_hash = torrent.get("hash") or ""
+        if not info_hash:
+            continue
+
+        video = largest_video(host_path(content_path))
+        nas_duped = bool(video and nas_has_unique_size(video))
+
+        if should_emergency_reclaim(torrent, pressure=pressure, nas_duped=nas_duped):
+            delete_torrent(info_hash, content_path)
+            deleted += 1
             continue
 
         if not share_limit_reached(torrent):
@@ -568,10 +671,8 @@ def main() -> int:
         if not arr:
             continue
         base, name = arr
-        info_hash = torrent.get("hash") or ""
-        if not info_hash:
-            continue
         if not arr_history_has_import(base, keys[name], info_hash):
+            # Under pressure, unique-size already tried above; without it, keep seeding.
             log(f"skip {info_hash}: share limit reached but no {name} import for {content_path}")
             continue
         delete_torrent(info_hash, content_path)
@@ -584,6 +685,9 @@ def main() -> int:
             continue
         video = largest_video(orphan)
         if video and nas_has_same_video(video):
+            delete_orphan(orphan)
+            deleted += 1
+        elif pressure and video and nas_has_unique_size(video):
             delete_orphan(orphan)
             deleted += 1
         else:

@@ -16,7 +16,9 @@ Four related gaps:
 ## Non-goals
 
 - Snapshotting or backing up media.
-- Auto-deleting library items (Janitorr/Maintainerr). The Grafana dashboard is read-only.
+- Auto-deleting library items (Janitorr/Maintainerr). The Grafana dashboard is read-only;
+  interactive deletes go through Mediamap (`storage.<lan-domain>`), which unmonitors in
+  Sonarr/Radarr before removing files.
 - Extra Kids root folders, tags, or Seerr per-user default profiles.
 - Vector on CT 104 (Jellyfin). Log-watch is CT 100 only; Jellyfin is a follow-up.
 - Second Discord webhook. Everything pages through the existing `discord-relay`.

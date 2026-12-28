@@ -55,7 +55,7 @@ echo Creating folders and setting permissions...
 echo
 
 cd $FOLDER_FOR_YAMLS
-sudo -E mkdir -p $FOLDER_FOR_DATA/{audiobookshelf/{config,metadata},bazarr,bindery,configarr,gluetun,homepage,jellyseerr,lidarr,mealie,mealie-og-sync,mixarr,portainer,prowlarr,qbittorrent,radarr,recyclarr,sabnzbd,sonarr,tdarr/{server,configs,logs},tdarr-node}
+sudo -E mkdir -p $FOLDER_FOR_DATA/{audiobookshelf/{config,metadata},bazarr,bindery,configarr,gluetun,homepage,jellyseerr,lidarr,mealie,mealie-og-sync,mediamap,mixarr,portainer,prowlarr,qbittorrent,radarr,recyclarr,sabnzbd,sonarr,tdarr/{server,configs,logs},tdarr-node}
 sudo -E mkdir -p $FOLDER_FOR_MEDIA/media/{anime,audio,books,comics,movies,music,photos,tv,xxx}
 sudo -E mkdir -p $FOLDER_FOR_DOWNLOADS/usenet/{complete,incomplete}
 sudo -E mkdir -p $FOLDER_FOR_DOWNLOADS/torrents/{complete,incomplete}
@@ -107,7 +107,7 @@ sudo chown $PUID:$PGID .env *yaml *sh 2>/dev/null || sudo chown $PUID:$PGID .env
 
 ARRSTACK_SRC="$FOLDER_FOR_YAMLS/arrstack"
 if [ -d "$ARRSTACK_SRC" ]; then
-  sudo mkdir -p "$FOLDER_FOR_DATA"/{audiobookshelf/{config,metadata},bindery,configarr,homepage,mealie,mealie-og-sync,mixarr,recyclarr}
+  sudo mkdir -p "$FOLDER_FOR_DATA"/{audiobookshelf/{config,metadata},bindery,configarr,homepage,mealie,mealie-og-sync,mediamap,mixarr,recyclarr}
   sudo cp -f "$ARRSTACK_SRC/recyclarr.yml" "$FOLDER_FOR_DATA/recyclarr/recyclarr.yml"
   sudo cp -f "$ARRSTACK_SRC/mealie-og-sync.yaml" "$FOLDER_FOR_DATA/mealie-og-sync/mealie-og-sync.yaml"
   sudo cp -n "$ARRSTACK_SRC/mealie-og-sync/credentials.env.example" "$FOLDER_FOR_DATA/mealie-og-sync/credentials.env" 2>/dev/null || true

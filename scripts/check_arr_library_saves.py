@@ -67,7 +67,9 @@ def main():
     print("== history: imports whose source is already under the library ==")
     for name, port, cfg, ver, lib in [
         ("sonarr", 8989, "/arrstack/config/sonarr/config.xml", "v3", "/data/media/tv"),
+        ("sonarr-anime", 8989, "/arrstack/config/sonarr/config.xml", "v3", "/data/media/anime"),
         ("radarr", 7878, "/arrstack/config/radarr/config.xml", "v3", "/data/media/movies"),
+        ("radarr-anime", 7878, "/arrstack/config/radarr/config.xml", "v3", "/data/media/anime"),
         ("lidarr", 8686, "/arrstack/config/lidarr/config.xml", "v1", "/data/media/music"),
         ("readarr", 8787, "/arrstack/config/readarr/config.xml", "v1", "/data/media/books"),
         ("whisparr", 6969, "/arrstack/config/whisparr/config.xml", "v3", "/data/media"),

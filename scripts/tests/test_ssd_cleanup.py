@@ -77,5 +77,50 @@ class UnpackAbortBlocklistTests(unittest.TestCase):
         self.assertEqual(movies, [3])
 
 
+class DiskPressureEmergencyTests(unittest.TestCase):
+    def test_pressure_threshold(self) -> None:
+        cleanup = load_cleanup()
+        cleanup.DISK_PRESSURE_PCT = 90
+        self.assertTrue(cleanup.disk_under_pressure(90.0))
+        self.assertTrue(cleanup.disk_under_pressure(95.0))
+        self.assertFalse(cleanup.disk_under_pressure(89.9))
+        self.assertFalse(cleanup.disk_under_pressure(None))
+
+    def test_unique_nas_size_allows_renamed_import(self) -> None:
+        cleanup = load_cleanup()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            media = root / "media"
+            media.mkdir()
+            # Sonarr-renamed copy on NAS, same bytes as SSD release name.
+            nas = media / "Show - S01E01 - Title WEBDL-1080p.mkv"
+            nas.write_bytes(b"x" * 2048)
+            ssd = root / "release.Show.S01E01.mkv"
+            ssd.write_bytes(b"x" * 2048)
+            cleanup.MEDIA_ROOT = media
+            self.assertTrue(cleanup.nas_has_unique_size(ssd))
+            self.assertFalse(cleanup.nas_has_same_video(ssd))
+
+    def test_unique_nas_size_rejects_ambiguous_sizes(self) -> None:
+        cleanup = load_cleanup()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            media = root / "media"
+            media.mkdir()
+            (media / "a.mkv").write_bytes(b"y" * 100)
+            (media / "b.mkv").write_bytes(b"y" * 100)
+            ssd = root / "c.mkv"
+            ssd.write_bytes(b"y" * 100)
+            cleanup.MEDIA_ROOT = media
+            self.assertFalse(cleanup.nas_has_unique_size(ssd))
+
+    def test_should_emergency_reclaim_before_share_limit(self) -> None:
+        cleanup = load_cleanup()
+        torrent = {"ratio": 0.1, "seeding_time": 60}
+        self.assertTrue(cleanup.should_emergency_reclaim(torrent, pressure=True, nas_duped=True))
+        self.assertFalse(cleanup.should_emergency_reclaim(torrent, pressure=False, nas_duped=True))
+        self.assertFalse(cleanup.should_emergency_reclaim(torrent, pressure=True, nas_duped=False))
+
+
 if __name__ == "__main__":
     unittest.main()
