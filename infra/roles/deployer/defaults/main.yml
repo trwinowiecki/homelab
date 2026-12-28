@@ -3,10 +3,17 @@ deployer_ctid: "{{ lookup('env', 'SITE_DEPLOYER_CTID') | default('105', true) }}
 deployer_hostname: deployer
 deployer_cores: 1
 deployer_memory_mb: 512
+deployer_swap_mb: 512
 deployer_disk_gb: 8
+deployer_bridge: vmbr0
+deployer_storage: local-lvm
+deployer_template_storage: local
+# Glob matched on pve under {{ deployer_template_storage }}:vztmpl/
+deployer_template_glob: "debian-13-standard_*.tar.zst"
 deployer_timezone: America/New_York
 deployer_repo_dir: /opt/homelab
-deployer_repo_url: "git@github.com:trwinowiecki/homelab.git"
+# HTTPS: CT 105 has no GitHub SSH key; the repo is public so clone/fetch need no auth.
+deployer_repo_url: "https://github.com/trwinowiecki/homelab.git"
 deployer_branch: main
 deployer_age_key_src: "{{ playbook_dir }}/../.age/deployer.key"
 deployer_allowed_signers_src: "{{ playbook_dir }}/../infra/roles/deployer/files/allowed_signers"
@@ -18,3 +25,4 @@ deployer_auto_targets:
   - jellyfin
   - identity
   - pangolin/site
+deployer_github_repository: trwinowiecki/homelab

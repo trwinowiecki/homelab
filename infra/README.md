@@ -5,11 +5,17 @@ Application deploys stay in `./deploy.sh` — do not rewrite Compose/bootstrap a
 
 ```bash
 nix develop
+# Decrypt + render inventory from secrets/site.env (not the example 203.0.113.10 IP)
+./scripts/secrets.sh decrypt
+python3 scripts/render_site_templates.py
 cd infra
-# Decrypt site values first so inventory IPs can be overridden if desired:
-# ../scripts/secrets.sh decrypt && set -a && source ../secrets/site.env && set +a
-ansible-playbook site.yml --tags deployer
+ansible-playbook site.yml --tags deployer          # CT 105 via pct on pve only
+# ansible-playbook site.yml --tags pangolin        # VPS baseline (real SITE_PANGOLIN_VPS_IP)
+# ansible-playbook site.yml                        # everything — needs pve, truenas, VPS reachable
 ```
+
+`infra/inventory.ini` is gitignored and rendered from `inventory.ini.tmpl`. The old
+`203.0.113.10` address was only an RFC 5737 example placeholder.
 
 | Role | Purpose |
 | --- | --- |
@@ -22,11 +28,13 @@ ansible-playbook site.yml --tags deployer
 | `pangolin_vps` | Swap, sshd, Docker baseline |
 | `deployer` | CT 105 + `homelab-deploy` (02:00 timer, `--now`, GitHub Deployment poller) |
 
-Manual from the LAN after the agent is up:
+After the role succeeds, finish the three manual steps in
+[docs/gitops-deploy-agent.md](../docs/gitops-deploy-agent.md) (pve SSH key,
+GitHub deployments token, `allowed_signers`). Then:
 
 ```bash
-ssh root@<deployer> homelab-deploy --now arrstack
-ssh root@<deployer> homelab-deploy --dry-run
+pct exec 105 -- homelab-deploy --dry-run
+pct exec 105 -- homelab-deploy --now arrstack
 ```
 
 From GitHub: Actions → **deploy-now**.

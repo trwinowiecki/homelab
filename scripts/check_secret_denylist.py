@@ -25,18 +25,24 @@ SKIP_PARTS = {".git", ".age", "__pycache__", ".rendered"}
 # Rendered from site templates — local only, gitignored
 SKIP_RENDERED = {
     "adguard/dns-rewrites.yaml",
+    "adguard/dhcp-leases.yaml",
     "pangolin/site/blueprint.yaml",
     "obsv/scrape.yml",
     "obsv/library-exporter.yaml",
     "arrstack/homepage/services.yaml",
     "arrstack/seerr/bootstrap.yml",
     "jellyfin/bootstrap.yml",
+    "infra/inventory.ini",
     "identity/caddy/Caddyfile",
     "identity/authentik/blueprint-proxy.yaml",
     "identity/authentik/blueprint-oidc.yaml",
     "identity/authentik/blueprint-ldap.yaml",
     "identity/authentik/blueprint-pangolin.yaml",
     "identity/authentik/blueprint-events-discord.yaml",
+}
+# Intentional public material that may overlap site identifiers (e.g. email principals).
+SKIP_RELPATHS = {
+    "infra/roles/deployer/files/allowed_signers",
 }
 
 SECRET_KEY_PARTS = (
@@ -120,7 +126,12 @@ def main() -> int:
         rel = path.relative_to(ROOT).as_posix()
         if any(p in SKIP_PARTS for p in path.parts):
             continue
-        if rel in SKIP_RENDERED or path.name in SKIP_NAMES or path.name.endswith(SKIP_SUFFIXES):
+        if (
+            rel in SKIP_RENDERED
+            or rel in SKIP_RELPATHS
+            or path.name in SKIP_NAMES
+            or path.name.endswith(SKIP_SUFFIXES)
+        ):
             continue
         if path.name.startswith(SKIP_NAME_PREFIXES) or any(s in path.name for s in SKIP_NAME_SUBSTRINGS):
             continue

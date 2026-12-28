@@ -70,7 +70,14 @@ export GIT_CONFIG_KEY_0=gpg.ssh.allowedSignersFile
 export GIT_CONFIG_VALUE_0="$ALLOWED_SIGNERS"
 
 echo "==> fetch $BRANCH"
-git fetch --prune origin
+export GIT_TERMINAL_PROMPT=0
+export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes -o ConnectTimeout=10}"
+# Prefer HTTPS origin if someone left an SSH remote (CT has no GitHub deploy key).
+if git remote get-url origin 2>/dev/null | grep -q '^git@github.com:'; then
+  https_url=$(git remote get-url origin | sed 's|git@github.com:|https://github.com/|;s|\.git$||')
+  git remote set-url origin "${https_url}.git"
+fi
+timeout 120 git fetch --prune origin
 git checkout "$BRANCH"
 git merge --ff-only "origin/$BRANCH"
 
@@ -78,13 +85,13 @@ HEAD=$(git rev-parse HEAD)
 echo "HEAD=$HEAD"
 
 echo "==> verify commit signature"
-if ! git verify-commit "$HEAD" 2>/tmp/homelab-verify.err; then
-  # Also accept SSH signed commits via allowed_signers
-  if ! git verify-commit --raw "$HEAD" >/tmp/homelab-verify.out 2>&1; then
-    cat /tmp/homelab-verify.err >&2 || true
-    notify "homelab-deploy REFUSED unsigned/bad signature at $HEAD"
-    exit 1
-  fi
+# Squash merges from the GitHub UI are GPG-signed by web-flow (needs gnupg +
+# web-flow.gpg imported by the deployer Ansible role). Local pushes may be
+# SSH-signed; those need entries in ALLOWED_SIGNERS. Either form is enough.
+if ! git verify-commit "$HEAD" >/tmp/homelab-verify.out 2>/tmp/homelab-verify.err; then
+  cat /tmp/homelab-verify.err >&2 || true
+  notify "homelab-deploy REFUSED unsigned/bad signature at $HEAD"
+  exit 1
 fi
 
 PREV=""
@@ -103,10 +110,11 @@ map_targets() {
   while IFS= read -r f; do
     [[ -z $f ]] && continue
     case "$f" in
-      docker-compose.yaml|restart*.sh|.env.sops.env|arrstack/*|scripts/bootstrap/*|scripts/apply_arrstack*|scripts/seed_arrstack*|scripts/sync_arrstack*|scripts/check_env.py|scripts/qbit*)
+      docker-compose.yaml|restart*.sh|.env.sops.env|arrstack/*|scripts/bootstrap/*|scripts/apply_arrstack*|scripts/seed_arrstack*|scripts/sync_arrstack*|scripts/check_env.py|scripts/qbit*|scripts/mediamap*|scripts/lock_dual_audio*|scripts/recreate_stranded*|scripts/prune_arr*)
         want[arrstack]=1 ;;
       obsv/*) want[obsv]=1 ;;
-      jellyfin/*) want[jellyfin]=1 ;;
+      jellyfin/*|scripts/jellyfin_transcode*|scripts/apply_jellyfin*)
+        want[jellyfin]=1 ;;
       identity/*|scripts/render_identity*|scripts/apply_identity*|scripts/sync_identity*|scripts/sync_ldap*|scripts/sync_jellyfin_ldap*|scripts/seed_identity*)
         want[identity]=1 ;;
       pangolin/site/*) want[pangolin/site]=1 ;;
@@ -189,6 +197,10 @@ fi
 
 ./scripts/secrets.sh decrypt
 python3 scripts/render_site_templates.py
+
+# CT 105 has no Docker daemon; deploy.sh still validates compose on the target
+# guests via pct. Workstation deploys keep the local check.
+export SKIP_LOCAL_COMPOSE_CONFIG="${SKIP_LOCAL_COMPOSE_CONFIG:-1}"
 
 # Ordering: arrstack before identity; never parallel.
 ORDERED=()

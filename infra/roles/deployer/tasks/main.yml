@@ -10,17 +10,71 @@
       echo exists
       exit 0
     fi
-    echo "CT {{ deployer_ctid }} missing — create with:"
-    echo "  pct create {{ deployer_ctid }} local:vztmpl/debian-13-standard_*.tar.zst \\"
-    echo "    --hostname {{ deployer_hostname }} --cores {{ deployer_cores }} \\"
-    echo "    --memory {{ deployer_memory_mb }} --rootfs local-lvm:{{ deployer_disk_gb }} \\"
-    echo "    --net0 name=eth0,bridge=vmbr0,ip=dhcp --unprivileged 1 --features nesting=1,keyctl=1 \\"
-    echo "    --onboot 1 --timezone {{ deployer_timezone }}"
+    tmpl=""
+    # Prefer whatever debian-13 standard template is already on local storage
+    while IFS= read -r volid; do
+      case "$volid" in
+        *:vztmpl/debian-13-standard_*.tar.zst|*:vztmpl/debian-13-standard_*.tar.gz)
+          tmpl=$volid
+          ;;
+      esac
+    done < <(pveam list {{ deployer_template_storage }} 2>/dev/null | awk 'NR>1 {print $1}')
+    if [[ -z ${tmpl} ]]; then
+      f=$(ls -1 /var/lib/vz/template/cache/debian-13-standard_*.tar.zst \
+               /var/lib/vz/template/cache/debian-13-standard_*.tar.gz \
+            2>/dev/null | sort | tail -1 || true)
+      if [[ -n ${f} ]]; then
+        tmpl="{{ deployer_template_storage }}:vztmpl/$(basename "$f")"
+      fi
+    fi
+    if [[ -z ${tmpl} ]]; then
+      echo "ERROR: no debian-13-standard template on {{ deployer_template_storage }}" >&2
+      echo "Download one with:" >&2
+      echo "  pveam update && pveam download {{ deployer_template_storage }} debian-13-standard_13.1-2_amd64.tar.zst" >&2
+      exit 1
+    fi
+    echo "creating CT {{ deployer_ctid }} from $tmpl"
+    pct create {{ deployer_ctid }} "$tmpl" \
+      --hostname {{ deployer_hostname }} \
+      --cores {{ deployer_cores }} \
+      --memory {{ deployer_memory_mb }} \
+      --swap {{ deployer_swap_mb }} \
+      --rootfs {{ deployer_storage }}:{{ deployer_disk_gb }} \
+      --net0 name=eth0,bridge={{ deployer_bridge }},ip=dhcp \
+      --unprivileged 1 \
+      --features nesting=1,keyctl=1 \
+      --onboot 1 \
+      --timezone {{ deployer_timezone }} \
+      --start 1
+    # Wait until the guest answers pct exec
+    for i in $(seq 1 30); do
+      if pct exec {{ deployer_ctid }} -- true 2>/dev/null; then
+        echo created
+        exit 0
+      fi
+      sleep 2
+    done
+    echo "ERROR: CT {{ deployer_ctid }} created but not ready for pct exec" >&2
     exit 1
   args:
     executable: /bin/bash
   register: deployer_ct
-  changed_when: false
+  changed_when: "'created' in deployer_ct.stdout"
+
+- name: Ensure deployer CT is running
+  ansible.builtin.shell: |
+    set -euo pipefail
+    status=$(pct status {{ deployer_ctid }} | awk '{print $2}')
+    if [[ $status != running ]]; then
+      pct start {{ deployer_ctid }}
+      echo started
+    else
+      echo running
+    fi
+  args:
+    executable: /bin/bash
+  register: deployer_start
+  changed_when: "'started' in deployer_start.stdout"
 
 - name: Install agent packages inside CT
   ansible.builtin.shell: |
@@ -28,8 +82,20 @@
       set -euo pipefail
       export DEBIAN_FRONTEND=noninteractive
       apt-get update -qq
-      apt-get install -y -qq git openssh-client curl jq python3 age
-      # sops from GitHub release if missing
+      apt-get install -y -qq git openssh-client curl jq python3 ca-certificates \
+        rsync gnupg
+      # age may be packaged; fall back to GitHub release if not
+      if ! command -v age >/dev/null; then
+        apt-get install -y -qq age || true
+      fi
+      if ! command -v age >/dev/null; then
+        tmp=$(mktemp -d)
+        curl -fsSL -o "$tmp/age.tgz" \
+          https://github.com/FiloSottile/age/releases/download/v1.2.1/age-v1.2.1-linux-amd64.tar.gz
+        tar -xzf "$tmp/age.tgz" -C "$tmp"
+        install -m 0755 "$tmp"/age/age "$tmp"/age/age-keygen /usr/local/bin/
+        rm -rf "$tmp"
+      fi
       if ! command -v sops >/dev/null; then
         curl -fsSL -o /usr/local/bin/sops \
           https://github.com/getsops/sops/releases/download/v3.13.3/sops-v3.13.3.linux.amd64
@@ -37,65 +103,110 @@
       fi
       timedatectl set-timezone {{ deployer_timezone }} || true
       mkdir -p /etc/homelab /var/lib/homelab-deploy {{ deployer_repo_dir }}
+      # GitHub squash merges are GPG-signed by web-flow; git verify-commit needs this key.
+      curl -fsSL -o /etc/homelab/web-flow.gpg https://github.com/web-flow.gpg
+      gpg --batch --import /etc/homelab/web-flow.gpg
+      # Trust web-flow enough for verify-commit (signature validity, not ownertrust web).
+      printf '5\ny\n' | gpg --batch --command-fd 0 --edit-key noreply@github.com trust quit || true
     '
   args:
     executable: /bin/bash
 
-- name: Push age key into CT (0600)
+# pct push reads paths on the Proxmox host, not the Ansible controller.
+# Stage controller files onto pve first, then push into the CT.
+
+- name: Create staging dir on pve
+  ansible.builtin.file:
+    path: /tmp/homelab-deployer-stage
+    state: directory
+    mode: "0700"
+
+- name: Stage age key on pve
+  ansible.builtin.copy:
+    src: "{{ deployer_age_key_src }}"
+    dest: /tmp/homelab-deployer-stage/age.key
+    mode: "0600"
+  when: deployer_age_key_src is exists
+
+- name: Push age key into CT
   ansible.builtin.shell: |
     set -euo pipefail
-    pct push {{ deployer_ctid }} {{ deployer_age_key_src }} /etc/homelab/age.key
+    pct exec {{ deployer_ctid }} -- mkdir -p /etc/homelab
+    pct push {{ deployer_ctid }} /tmp/homelab-deployer-stage/age.key /etc/homelab/age.key
     pct exec {{ deployer_ctid }} -- chmod 600 /etc/homelab/age.key
   args:
     executable: /bin/bash
   when: deployer_age_key_src is exists
 
-- name: Push allowed_signers and agent scripts
+- name: Stage agent files on pve
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/tmp/homelab-deployer-stage/{{ item | basename }}"
+    mode: "0644"
+  loop:
+    - "{{ role_path }}/files/allowed_signers"
+    - "{{ role_path }}/files/homelab-deploy"
+    - "{{ role_path }}/files/homelab-deploy-poller"
+
+- name: Stage systemd units on pve
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "/tmp/homelab-deployer-stage/{{ item.dest }}"
+    mode: "0644"
+  loop:
+    - { src: homelab-deploy.service.j2, dest: homelab-deploy.service }
+    - { src: homelab-deploy.timer.j2, dest: homelab-deploy.timer }
+    - { src: homelab-deploy-poller.service.j2, dest: homelab-deploy-poller.service }
+    - { src: homelab-deploy-poller.timer.j2, dest: homelab-deploy-poller.timer }
+
+- name: Push agent scripts and systemd units into CT
   ansible.builtin.shell: |
     set -euo pipefail
-    pct push {{ deployer_ctid }} {{ role_path }}/files/allowed_signers /etc/homelab/allowed_signers
-    pct push {{ deployer_ctid }} {{ role_path }}/files/homelab-deploy /usr/local/sbin/homelab-deploy
-    pct push {{ deployer_ctid }} {{ role_path }}/files/homelab-deploy-poller /usr/local/sbin/homelab-deploy-poller
+    stage=/tmp/homelab-deployer-stage
+    pct exec {{ deployer_ctid }} -- mkdir -p /etc/homelab /usr/local/sbin /etc/systemd/system /var/lib/homelab-deploy
+    pct push {{ deployer_ctid }} "$stage/allowed_signers" /etc/homelab/allowed_signers
+    pct push {{ deployer_ctid }} "$stage/homelab-deploy" /usr/local/sbin/homelab-deploy
+    pct push {{ deployer_ctid }} "$stage/homelab-deploy-poller" /usr/local/sbin/homelab-deploy-poller
+    pct push {{ deployer_ctid }} "$stage/homelab-deploy.service" /etc/systemd/system/homelab-deploy.service
+    pct push {{ deployer_ctid }} "$stage/homelab-deploy.timer" /etc/systemd/system/homelab-deploy.timer
+    pct push {{ deployer_ctid }} "$stage/homelab-deploy-poller.service" /etc/systemd/system/homelab-deploy-poller.service
+    pct push {{ deployer_ctid }} "$stage/homelab-deploy-poller.timer" /etc/systemd/system/homelab-deploy-poller.timer
     pct exec {{ deployer_ctid }} -- chmod 644 /etc/homelab/allowed_signers
     pct exec {{ deployer_ctid }} -- chmod 755 /usr/local/sbin/homelab-deploy /usr/local/sbin/homelab-deploy-poller
+    pct exec {{ deployer_ctid }} -- systemctl daemon-reload
+    pct exec {{ deployer_ctid }} -- systemctl enable --now homelab-deploy.timer homelab-deploy-poller.timer
   args:
     executable: /bin/bash
 
-- name: Render and install systemd units
-  ansible.builtin.shell: |
-    set -euo pipefail
-    tmp=$(mktemp -d)
-    cat >"$tmp/homelab-deploy.service" <<'UNIT'
-    {{ lookup('template', 'homelab-deploy.service.j2') }}
-    UNIT
-    cat >"$tmp/homelab-deploy.timer" <<'UNIT'
-    {{ lookup('template', 'homelab-deploy.timer.j2') }}
-    UNIT
-    cat >"$tmp/homelab-deploy-poller.service" <<'UNIT'
-    {{ lookup('template', 'homelab-deploy-poller.service.j2') }}
-    UNIT
-    cat >"$tmp/homelab-deploy-poller.timer" <<'UNIT'
-    {{ lookup('template', 'homelab-deploy-poller.timer.j2') }}
-    UNIT
-    for f in homelab-deploy.service homelab-deploy.timer homelab-deploy-poller.service homelab-deploy-poller.timer; do
-      pct push {{ deployer_ctid }} "$tmp/$f" /etc/systemd/system/$f
-    done
-    pct exec {{ deployer_ctid }} -- systemctl daemon-reload
-    pct exec {{ deployer_ctid }} -- systemctl enable --now homelab-deploy.timer homelab-deploy-poller.timer
-    rm -rf "$tmp"
-  args:
-    executable: /bin/bash
+- name: Remove staging dir on pve
+  ansible.builtin.file:
+    path: /tmp/homelab-deployer-stage
+    state: absent
+
 
 - name: Clone or update repo inside CT
   ansible.builtin.shell: |
     set -euo pipefail
     {% if deployer_repo_url | length > 0 %}
+    # GIT_TERMINAL_PROMPT=0: never hang waiting for SSH/HTTPS credentials.
+    # timeout: DNS/network issues should fail fast instead of blocking the play.
     pct exec {{ deployer_ctid }} -- bash -lc '
       set -euo pipefail
+      export GIT_TERMINAL_PROMPT=0
+      export GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new"
+      # Drop a half-finished clone from a previous hung run
+      if [[ -d {{ deployer_repo_dir }} && ! -d {{ deployer_repo_dir }}/.git ]]; then
+        rm -rf {{ deployer_repo_dir }}
+      fi
       if [[ ! -d {{ deployer_repo_dir }}/.git ]]; then
-        git clone --branch {{ deployer_branch }} {{ deployer_repo_url }} {{ deployer_repo_dir }}
+        timeout 120 git clone --branch {{ deployer_branch }} --depth 1 \
+          {{ deployer_repo_url | quote }} {{ deployer_repo_dir | quote }}
       else
-        cd {{ deployer_repo_dir }} && git remote set-url origin {{ deployer_repo_url }} && git fetch origin
+        cd {{ deployer_repo_dir }}
+        git remote set-url origin {{ deployer_repo_url | quote }}
+        timeout 120 git fetch --depth 1 origin {{ deployer_branch | quote }}
+        git checkout {{ deployer_branch | quote }}
+        git merge --ff-only FETCH_HEAD || git reset --hard "origin/{{ deployer_branch }}"
       fi
     '
     {% else %}
@@ -103,6 +214,8 @@
     {% endif %}
   args:
     executable: /bin/bash
+  async: 150
+  poll: 5
 
 - name: Reminder — restrict pve authorized_keys
   ansible.builtin.debug:

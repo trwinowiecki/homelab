@@ -9,5 +9,6 @@ Environment=REPO_DIR={{ deployer_repo_dir }}
 Environment=SOPS_AGE_KEY_FILE=/etc/homelab/age.key
 Environment=ALLOWED_SIGNERS=/etc/homelab/allowed_signers
 Environment=BRANCH={{ deployer_branch }}
+Environment=SKIP_LOCAL_COMPOSE_CONFIG=1
 ExecStart=/usr/local/sbin/homelab-deploy
 Nice=10
