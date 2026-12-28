@@ -171,7 +171,9 @@ def wait_http(url: str, timeout_s: int = 120) -> bool:
             with urllib.request.urlopen(url, timeout=5) as resp:
                 if resp.status < 500:
                     return True
-        except (urllib.error.URLError, TimeoutError):
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            # ConnectionResetError/Aborted/Refused subclass ConnectionError and
+            # can escape urlopen without being wrapped in URLError.
             pass
         time.sleep(2)
     return False

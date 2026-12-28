@@ -31,9 +31,11 @@ Restart CT 104 once after changing the device line.
 
 `encoding.xml` on the CT 104 config volume (`/arrstack/jellyfin/config/encoding.xml`)
 sets `HardwareAccelerationType` to `vaapi`, turns tone mapping on, and hardware-decodes
-H.264, HEVC, MPEG-2, VC-1, VP8, and VP9. `/dev/dri` is already passed into the container.
-Jellyfin reads that file at startup, so a restart is required before transcodes use the
-iGPU. Dolby Vision Profile 5 has no HDR10 base layer; Quick Sync cannot tone-map it.
+H.264, HEVC, MPEG-2, VC-1, VP8, and VP9. Bootstrap also sets `EnableThrottling` and
+`EnableSegmentDeletion` so HLS transcodes do not fill the 32G LXC rootfs. A cron on pve
+deletes leftover transcode files older than 3 hours. `/dev/dri` is already passed into the
+container. Jellyfin reads encoding.xml at startup, so a restart is required before
+transcodes use the iGPU or the new throttle settings. Dolby Vision Profile 5 has no HDR10 base layer; Quick Sync cannot tone-map it.
 Sonarr `WEB-2160p` and Radarr `UHD Bluray + WEB` score TRaSH **DV (w/o HDR fallback)**
 at `-10000` so those releases are not grabbed.
 
@@ -48,7 +50,9 @@ possible. The copy procedure is kept in [docs/runbooks/jellyfin-migrate.md](../r
 2. rsyncs `jellyfin/` to `/mnt/config/jellyfin` on the config share.
 3. Creates `/arrstack/jellyfin/config` on the CT 104 LXC SSD.
 4. `docker compose up -d` on **CT 104** (`JELLYFIN_CTID=104`).
-5. Runs `scripts/bootstrap/jellyfin.py` — plugin catalogs, installs, LDAP config.
+5. Installs and enables `jellyfin-compose.service` so Compose starts after Docker on boot.
+6. Runs `scripts/bootstrap/jellyfin.py` — plugin catalogs, installs, LDAP config, and
+   encoding throttle/segment deletion.
 
 Image is `jellyfin/jellyfin:12.0` (official). linuxserver has not published 12.0; the
 compose file preserves the linuxserver volume layout (`/config` + `/config/data`) so
@@ -83,3 +87,15 @@ Pangolin SSO stays **off** for Jellyfin (native apps cannot complete browser SSO
 
 Jellyfin no longer lives on CT 100, so arrstack `restart_no_sudo.sh` image prunes cannot
 delete its image. Leave CT 104 up independently.
+
+CT 104 `restart: unless-stopped` is not enough if Docker cannot restore the container
+(for example a full rootfs). `jellyfin-compose.service` runs `docker compose up -d` after
+`docker.service` and `network-online.target`.
+
+## Health paging
+
+CT 100 monocker/vmalert cannot see CT 104 Docker. `./deploy.sh pve` installs:
+
+- `guest-disk-alert.sh` — Discord when CT 100 or CT 104 `df /` ≥ 85%
+- `jellyfin-health-alert.sh` — Discord when the Jellyfin container is missing, unhealthy,
+  or `http://<jellyfin-host>:8096/health` is not 200

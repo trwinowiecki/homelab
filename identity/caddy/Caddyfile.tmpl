@@ -141,7 +141,7 @@ seerr.{$IDENTITY_LAN_DOMAIN} {
 # Backend is CT 104 (Docker Jellyfin), not Docker DNS on CT 100.
 jellyfin.{$IDENTITY_LAN_DOMAIN} {
 	{$TLS_DIRECTIVE}
-	reverse_proxy <jellyfin-host>:8096 {
+	reverse_proxy {$JELLYFIN_HOST}:8096 {
 		header_up X-Forwarded-Proto {scheme}
 		header_up X-Forwarded-Host {host}
 	}
@@ -164,4 +164,11 @@ sync.{$IDENTITY_LAN_DOMAIN} {
 	import auth_admin
 	{$TLS_DIRECTIVE}
 	reverse_proxy mealie-og-sync:9926
+}
+
+# mediamap publishes 127.0.0.1 only; reach it on the Docker network.
+storage.{$IDENTITY_LAN_DOMAIN} {
+	import auth_admin
+	{$TLS_DIRECTIVE}
+	reverse_proxy mediamap:9927
 }

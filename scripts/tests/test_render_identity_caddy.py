@@ -29,6 +29,7 @@ class RenderIdentityCaddyTests(unittest.TestCase):
                 "IDENTITY_LAN_DOMAIN=home.example.com\n"
                 "IDENTITY_PUBLIC_DOMAIN=example.com\n"
                 "IDENTITY_ACME_DNS=false\n"
+                "JELLYFIN_HOST=192.0.2.10\n"
             )
             arr_env.write_text(
                 "WEBUI_PORT_QBITTORRENT=8200\n"
@@ -41,6 +42,8 @@ class RenderIdentityCaddyTests(unittest.TestCase):
             self.assertEqual(rc, 0)
             text = out.read_text()
             self.assertIn("sonarr.home.example.com", text)
+            self.assertIn("reverse_proxy 192.0.2.10:8096", text)
+            self.assertNotIn("<jellyfin-host>", text)
             self.assertIn("forward_auth authentik-server:9000", text)
             self.assertIn("@oauth_callback query code=*", text)
             self.assertIn("/api/auth/oauth/*", text)
@@ -52,10 +55,33 @@ class RenderIdentityCaddyTests(unittest.TestCase):
             self.assertIn("reverse_proxy dozzle:8080", text)
             self.assertIn("reverse_proxy grafana:3000", text)
             self.assertIn("reverse_proxy mealie-og-sync:9926", text)
+            self.assertIn("reverse_proxy mediamap:9927", text)
+            self.assertIn("storage.home.example.com", text)
             self.assertNotIn("reverse_proxy host.docker.internal", text)
             self.assertIn("tls internal", text)
             self.assertIn("*.home.example.com", text)
             self.assertNotIn("acme_dns cloudflare", text)
+
+    def test_placeholder_jellyfin_host_falls_back_to_site_ip(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            identity_env = Path(tmp) / "identity.env"
+            arr_env = Path(tmp) / "arr.env"
+            identity_env.write_text(
+                "IDENTITY_LAN_DOMAIN=home.example.com\n"
+                "IDENTITY_PUBLIC_DOMAIN=example.com\n"
+                "IDENTITY_ACME_DNS=false\n"
+                "JELLYFIN_HOST=<jellyfin-host>\n"
+            )
+            arr_env.write_text(
+                "WEBUI_PORT_QBITTORRENT=8200\n"
+                "SITE_JELLYFIN_IP=192.0.2.99\n"
+            )
+            out = Path(tmp) / "Caddyfile"
+            rc = render(identity_env, arr_env, out=out)
+            self.assertEqual(rc, 0)
+            text = out.read_text()
+            self.assertIn("reverse_proxy 192.0.2.99:8096", text)
+            self.assertNotIn("<jellyfin-host>", text)
 
     def test_render_acme_uses_cloudflare_dns(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -67,6 +93,7 @@ class RenderIdentityCaddyTests(unittest.TestCase):
                 "IDENTITY_ACME_DNS=true\n"
                 "CADDY_ACME_EMAIL=admin@example.com\n"
                 "CLOUDFLARE_API_TOKEN=test-token\n"
+                "JELLYFIN_HOST=192.0.2.10\n"
             )
             arr_env.write_text(
                 "WEBUI_PORT_QBITTORRENT=8200\n"

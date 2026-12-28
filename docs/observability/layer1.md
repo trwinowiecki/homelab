@@ -32,14 +32,16 @@ The cron line does not contain the webhook. Cron's default PATH is `/usr/bin:/bi
 
 The Discord cron stays in phase 2. Metrics (`node_lvm_thin_pools_*` via node_exporter) are a second path, not a replacement.
 
-## CT 100 rootfs and guest fstrim
+## Guest rootfs, Jellyfin health, and fstrim
 
 `./deploy.sh pve` also installs:
 
-- `ct100-disk-alert.sh` — pages when CT 100 `df /` ≥ 85% (thin-pool Data% can lag guest df).
+- `guest-disk-alert.sh` — pages when CT 100 or CT 104 `df /` ≥ 85% (thin-pool Data% can lag guest df). `ct100-disk-alert.sh` remains as a CT 100 wrapper.
+- `jellyfin-health-alert.sh` — pages when CT 104 Jellyfin is missing, unhealthy, or `/health` is not 200. Independent of CT 100 obsv.
 - `guest-fstrim.sh` — weekly `pct fstrim 100 104` to return deleted blocks to the thin pool.
 - `qbit-ssd-cleanup.py` on CT 100 (cron every 20 min) — removes SSD torrent copies after share
   limits only when Sonarr/Radarr confirm a NAS import. Downloads stay unlimited.
+- `jellyfin_transcode_cleanup.py` on CT 104 (hourly) — deletes leftover HLS transcode files older than 3 hours.
 
 Proxmox LXC `rootfs:` does not accept `discard=on`; fstrim is the supported reclaim path.
 

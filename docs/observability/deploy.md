@@ -40,6 +40,7 @@ Do not put those tokens in chat or in the example file.
 - Installs Debian `prometheus-node-exporter` on the hypervisor if missing (not in Docker, not in CT 100).
 - Writes `/var/lib/prometheus/node-exporter/lvm.prom` every minute via `lvm-textfile.sh`.
 - Keeps the Discord thin-pool cron as a second page path (same duplicate-page idea as monocker + vmalert).
+- Installs guest disk paging for CT 100/104 and Jellyfin container health paging on pve.
 
 UIs (LAN only, not on Pangolin):
 
