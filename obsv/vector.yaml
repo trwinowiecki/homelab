@@ -53,32 +53,32 @@ transforms:
     inputs: [docker_logs]
     source: |
       .host = "ct100-arrstack"
-      .stream = string(.stream) ?? "stdout"
-      name = string(.container_name) ?? ""
+      .stream = to_string(.stream) ?? "stdout"
+      name = to_string(.container_name) ?? ""
       .container = replace(name, "/", "")
       svc, err = get(.label, ["com.docker.compose.service"])
-      .compose_service = if err == null { string(svc) ?? .container } else { .container }
-      .image = string(.image) ?? ""
+      .compose_service = if err == null { to_string(svc) ?? .container } else { .container }
+      .image = to_string(.image) ?? ""
       .network_mode = if .container == "qbittorrent" {
         "service:gluetun"
       } else {
         ""
       }
-      .message = string(.message) ?? ""
+      .message = to_string(.message) ?? ""
       .level = "unknown"
-      msg = string(.message) ?? ""
-      stream_name = string(.stream) ?? "stdout"
+      msg = .message
+      stream_name = .stream
       token = ""
       stripped = strip_whitespace(msg)
       if starts_with(stripped, "{") {
         parsed, err_json = parse_json(stripped)
         if err_json == null && is_object(parsed) {
           if exists(parsed.level) {
-            token = string(parsed.level) ?? ""
+            token = to_string(parsed.level) ?? ""
           } else if exists(parsed.lvl) {
-            token = string(parsed.lvl) ?? ""
+            token = to_string(parsed.lvl) ?? ""
           } else if exists(parsed.severity) {
-            token = string(parsed.severity) ?? ""
+            token = to_string(parsed.severity) ?? ""
           }
         }
       }
@@ -86,30 +86,30 @@ transforms:
         kv, err_kv = parse_key_value(msg)
         if err_kv == null && is_object(kv) {
           if exists(kv.level) {
-            token = string(kv.level) ?? ""
+            token = to_string(kv.level) ?? ""
           } else if exists(kv.lvl) {
-            token = string(kv.lvl) ?? ""
+            token = to_string(kv.lvl) ?? ""
           } else if exists(kv.severity) {
-            token = string(kv.severity) ?? ""
+            token = to_string(kv.severity) ?? ""
           }
         }
       }
       if token == "" {
         cap, err_br = parse_regex(msg, r'(?i)\[(?P<lvl>error|err|fatal|warn|warning|info|debug|trace)\]')
         if err_br == null {
-          token = string(cap.lvl) ?? ""
+          token = to_string(cap.lvl)
         }
       }
       if token == "" {
         cap2, err_go = parse_regex(msg, r'(?:^|\s)(?P<lvl>ERR|WRN|INF|DBG|FTL|TRC)(?:\s|:)')
         if err_go == null {
-          token = string(cap2.lvl) ?? ""
+          token = to_string(cap2.lvl)
         }
       }
       if token == "" {
         cap3, err_w = parse_regex(msg, r'(?i)(?:^|\s)(?P<lvl>error|fatal|warning|warn|info)(?:$|\s|:|\[)')
         if err_w == null {
-          token = string(cap3.lvl) ?? ""
+          token = to_string(cap3.lvl)
         }
       }
       t = downcase(token)
@@ -129,19 +129,19 @@ transforms:
     source: |
       .host = "ct100-arrstack"
       .stream = "event"
-      name = string(.Actor.Attributes.name) ?? ""
+      name = to_string(.Actor.Attributes.name) ?? ""
       .container = name
-      svc = string(.Actor.Attributes."com.docker.compose.service") ?? name
+      svc = to_string(.Actor.Attributes."com.docker.compose.service") ?? name
       .compose_service = svc
-      .image = string(.Actor.Attributes.image) ?? string(.from) ?? ""
+      .image = to_string(.Actor.Attributes.image) ?? to_string(.from) ?? ""
       .network_mode = if .container == "qbittorrent" {
         "service:gluetun"
       } else {
         ""
       }
-      .Action = string(.Action) ?? string(.status) ?? ""
-      .exitCode = string(.Actor.Attributes.exitCode) ?? ""
-      .message = string(.status) ?? .Action
+      .Action = to_string(.Action) ?? to_string(.status) ?? ""
+      .exitCode = to_string(.Actor.Attributes.exitCode) ?? ""
+      .message = to_string(.status) ?? .Action
       ts, err5 = from_unix_timestamp(.time)
       .timestamp = if err5 == null { ts } else { now() }
 
@@ -149,10 +149,10 @@ transforms:
     type: remap
     inputs: [health_poll]
     source: |
-      .host = string(.host) ?? "ct100-arrstack"
+      .host = to_string(.host) ?? "ct100-arrstack"
       .stream = "health"
       .timestamp = now()
-      .message = string(.message) ?? ""
+      .message = to_string(.message) ?? ""
 
   heartbeat_norm:
     type: remap
@@ -177,7 +177,7 @@ transforms:
       .compose_service = "arrstack-deploy"
       .image = ""
       .network_mode = ""
-      .message = string(.message) ?? ""
+      .message = to_string(.message) ?? ""
       .timestamp = now()
 
 sinks:

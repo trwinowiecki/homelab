@@ -107,6 +107,10 @@ class LevelExtractionTests(unittest.TestCase):
             "_stream_fields=host,container,compose_service,image,network_mode,stream",
             text,
         )
+        self.assertIn("to_string(.stream)", text)
+        self.assertIn("msg = .message", text)
+        self.assertNotRegex(text, r"(?<!to_)string\([^)]+\) \?\?")
+        self.assertNotIn("msg = to_string(.message)", text)
 
 
 class SignatureTests(unittest.TestCase):
