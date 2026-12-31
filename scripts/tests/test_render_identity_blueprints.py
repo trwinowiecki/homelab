@@ -82,6 +82,11 @@ class TestRenderIdentityBlueprints(unittest.TestCase):
         ldap = (ROOT / "identity" / "authentik" / "blueprint-ldap.yaml.tmpl").read_text()
         self.assertIn("mfa_support: false", ldap)
         self.assertIn("homelab-ldap-authentication-flow", ldap)
+        self.assertIn(
+            "permission: authentik_providers_ldap.search_full_directory",
+            ldap,
+        )
+        self.assertNotIn("permission: search_full_directory", ldap)
         ldap_flow = (ROOT / "identity" / "authentik" / "blueprint-flow-ldap.yaml").read_text()
         self.assertIn("slug: homelab-ldap-authentication-flow", ldap_flow)
         self.assertIn("require_outpost", ldap_flow)

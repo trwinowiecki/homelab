@@ -25,7 +25,7 @@ entries:
       uid_start_number: 2000
       search_group: !Find [authentik_core.group, [name, jellyfin_users]]
     permissions:
-      - permission: search_full_directory
+      - permission: authentik_providers_ldap.search_full_directory
         user: !Find [authentik_core.user, [username, ldap_service_account]]
 
   - model: authentik_core.application
