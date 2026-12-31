@@ -117,7 +117,7 @@ map_targets() {
         want[jellyfin]=1 ;;
       identity/*|scripts/render_identity*|scripts/apply_identity*|scripts/sync_identity*|scripts/sync_ldap*|scripts/sync_jellyfin_ldap*|scripts/seed_identity*)
         want[identity]=1 ;;
-      pangolin/site/*) want[pangolin/site]=1 ;;
+      pangolin/site/*|pangolin/versions.env) want[pangolin/site]=1 ;;
       adguard/*|scripts/secrets.sh|secrets/*|deploy.sh)
         # secrets/deploy.sh changes may affect multiple; arrstack+identity safe default
         want[arrstack]=1; want[identity]=1; want[obsv]=1 ;;

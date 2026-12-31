@@ -42,12 +42,12 @@ Baseline changes made at build time:
 
 | Service | Image | Role |
 | --- | --- | --- |
-| `pangolin` | `fosrl/pangolin:1.21.1` | dashboard, API, access control, SQLite state |
-| `gerbil` | `fosrl/gerbil:1.4.3` | WireGuard endpoint; owns all published host ports |
-| `traefik` | `traefik:v3.6` | TLS termination and routing, Badger plugin `v1.5.0` |
+| `pangolin` | `fosrl/pangolin:1.29.1` | dashboard, API, access control, SQLite state |
+| `gerbil` | `fosrl/gerbil:1.6.1` | WireGuard endpoint; owns all published host ports |
+| `traefik` | `traefik:v3.7.23` | TLS termination and routing, Badger plugin `v1.8.0` |
 
-Versions are pinned in `pangolin/.env`, not `latest`, so a redeploy cannot silently change what is
-running. Traefik uses `network_mode: service:gerbil`, so **ports 80 and 443 appear on the `gerbil`
+Versions are pinned in `pangolin/versions.env`, not `latest`, so a redeploy cannot silently change what is
+running. Renovate updates that file. Traefik uses `network_mode: service:gerbil`, so **ports 80 and 443 appear on the `gerbil`
 service** — to change them, edit `gerbil`, not `traefik`. Same pattern as Gluetun in the media stack.
 
 ### Firewall

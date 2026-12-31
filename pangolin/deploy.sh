@@ -24,6 +24,10 @@ fi
 set -a
 # shellcheck disable=SC1090
 source "$ENV_FILE"
+if [[ -f versions.env ]]; then
+  # shellcheck disable=SC1091
+  source versions.env
+fi
 set +a
 
 MISSING=()
