@@ -85,6 +85,12 @@ sonarr:
         assign_scores_to:
           - name: WEB-1080p (Anime)
             score: -10000
+      # TRaSH default -10000 was beating Dual +2000 on this profile. Keep 0.
+      - trash_ids:
+          - ae575f95ab639ba5d15f663bf019e3e8  # Language: Not Original
+        assign_scores_to:
+          - name: WEB-1080p (Anime)
+            score: 0
 
     media_management:
       propers_and_repacks: do_not_prefer
@@ -168,6 +174,12 @@ radarr:
         assign_scores_to:
           - name: HD Bluray + WEB (Anime)
             score: -10000
+      # Same as Sonarr anime: keep Dual +2000 from being wiped by TRaSH default.
+      - trash_ids:
+          - d6e9318c875905d6cfb5bee961afcea9  # Language: Not Original (Radarr)
+        assign_scores_to:
+          - name: HD Bluray + WEB (Anime)
+            score: 0
 
     media_management:
       propers_and_repacks: do_not_prefer
