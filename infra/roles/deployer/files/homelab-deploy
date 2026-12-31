@@ -6,6 +6,9 @@
 #
 set -euo pipefail
 
+# pct exec and systemd may start with a PATH that omits /usr/local/bin (sops).
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin${PATH:+:$PATH}"
+
 REPO_DIR="${REPO_DIR:-/opt/homelab}"
 STATE_DIR="${STATE_DIR:-/var/lib/homelab-deploy}"
 LOCK_FILE="${LOCK_FILE:-/run/homelab-deploy.lock}"
@@ -77,7 +80,11 @@ if git remote get-url origin 2>/dev/null | grep -q '^git@github.com:'; then
   https_url=$(git remote get-url origin | sed 's|git@github.com:|https://github.com/|;s|\.git$||')
   git remote set-url origin "${https_url}.git"
 fi
-timeout 120 git fetch --prune origin
+if [[ $(git rev-parse --is-shallow-repository) == true ]]; then
+  timeout 120 git fetch --unshallow origin || timeout 120 git fetch --prune origin
+else
+  timeout 120 git fetch --prune origin
+fi
 git checkout "$BRANCH"
 git merge --ff-only "origin/$BRANCH"
 
@@ -202,9 +209,10 @@ python3 scripts/render_site_templates.py
 # guests via pct. Workstation deploys keep the local check.
 export SKIP_LOCAL_COMPOSE_CONFIG="${SKIP_LOCAL_COMPOSE_CONFIG:-1}"
 
-# Ordering: arrstack before identity; never parallel.
+# Ordering: identity before arrstack/obsv so OIDC overlays exist before those
+# stacks merge them into .env. Never parallel.
 ORDERED=()
-for t in arrstack identity obsv jellyfin; do
+for t in identity arrstack obsv jellyfin; do
   for x in "${FINAL[@]}"; do
     [[ $x == "$t" ]] && ORDERED+=("$t")
   done
@@ -212,6 +220,10 @@ done
 for x in "${FINAL[@]}"; do
   [[ $x == pangolin/site ]] && ORDERED+=("pangolin/site")
 done
+# Identity writes OIDC overlays; arrstack/obsv must run afterwards to merge them.
+if printf '%s\n' "${ORDERED[@]}" | grep -qx identity; then
+  ORDERED+=(arrstack obsv)
+fi
 mapfile -t ORDERED < <(printf '%s\n' "${ORDERED[@]}" | awk 'NF && !seen[$0]++')
 
 for t in "${ORDERED[@]}"; do
