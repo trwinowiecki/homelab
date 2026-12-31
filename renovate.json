@@ -40,6 +40,27 @@
       "groupName": "authentik"
     },
     {
+      "description": "Keep VictoriaMetrics and vmalert on the same tag",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": [
+        "victoriametrics/victoria-metrics",
+        "victoriametrics/vmalert"
+      ],
+      "groupName": "victoriametrics"
+    },
+    {
+      "description": "Group Pangolin edge components",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": [
+        "fosrl/pangolin",
+        "fosrl/gerbil",
+        "fosrl/newt",
+        "fosrl/badger",
+        "traefik"
+      ],
+      "groupName": "pangolin"
+    },
+    {
       "description": "Manual review for high-risk images",
       "matchDatasources": ["docker"],
       "matchPackageNames": [
@@ -67,13 +88,17 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Pangolin version pins in .env.example files",
-      "fileMatch": ["(^|/)pangolin/.*\\.env\\.example$"],
+      "description": "Pangolin version pins in versions.env and leftover .env.example fallbacks",
+      "fileMatch": [
+        "(^|/)pangolin/versions\\.env$",
+        "(^|/)pangolin/.*\\.env\\.example$"
+      ],
       "matchStrings": [
         "(?<depName>[A-Z0-9_]+)_VERSION=(?<currentValue>[^\\s#]+)"
       ],
       "datasourceTemplate": "docker",
-      "packageNameTemplate": "{{#if (eq depName 'PANGOLIN')}}fosrl/pangolin{{else if (eq depName 'GERBIL')}}fosrl/gerbil{{else if (eq depName 'NEWT')}}fosrl/newt{{else if (eq depName 'TRAEFIK')}}traefik{{else}}fosrl/{{depName}}{{/if}}"
+      "versioningTemplate": "docker",
+      "packageNameTemplate": "{{#if (eq depName 'PANGOLIN')}}fosrl/pangolin{{else if (eq depName 'GERBIL')}}fosrl/gerbil{{else if (eq depName 'NEWT')}}fosrl/newt{{else if (eq depName 'TRAEFIK')}}traefik{{else if (eq depName 'BADGER')}}fosrl/badger{{else}}fosrl/{{depName}}{{/if}}"
     }
   ]
 }
