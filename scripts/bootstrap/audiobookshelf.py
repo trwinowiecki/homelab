@@ -71,7 +71,10 @@ def login(base: str, env_file: Path) -> str:
     status, raw = request_raw(
         "POST",
         f"{base}/login",
-        headers={"Content-Type": "application/json"},
+        headers={
+            "Content-Type": "application/json",
+            "x-return-tokens": "true",
+        },
         body=body,
     )
     if status != 200:
