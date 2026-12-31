@@ -24,6 +24,34 @@ from identity_oauth import (  # noqa: E402
     well_known_url,
 )
 
+ARR_OAUTH_NAME = "arrstack.oauth.env"
+
+
+def default_arr_oauth_path() -> Path:
+    """Repo-local overlay. Compose interpolates from .env, so deploy merges this."""
+    return ROOT / ARR_OAUTH_NAME
+
+
+def merge_overlay_into_env(overlay: Path, target: Path) -> None:
+    if not overlay.is_file() or not target.is_file():
+        return
+    updates = load_env(overlay)
+    if not updates:
+        return
+    lines = target.read_text().splitlines()
+    merged = upsert(lines, updates)
+    target.write_text("\n".join(merged) + "\n")
+
+
+def apply_overlays(
+    arr_overlay: Path,
+    arr_env: Path,
+    obsv_overlay: Path,
+    obsv_env: Path,
+) -> None:
+    merge_overlay_into_env(arr_overlay, arr_env)
+    merge_overlay_into_env(obsv_overlay, obsv_env)
+
 
 def upsert(lines: list[str], updates: dict[str, str]) -> list[str]:
     seen: set[str] = set()
@@ -121,7 +149,7 @@ def main() -> int:
         "--arr-oauth-env",
         type=Path,
         default=None,
-        help="Host-side file for generated Mealie/ABS OIDC vars (default: FOLDER_FOR_DATA/arrstack.oauth.env)",
+        help="Host-side file for generated Mealie/ABS OIDC vars (default: repo arrstack.oauth.env)",
     )
     parser.add_argument(
         "--obsv-oauth-env",
@@ -136,7 +164,17 @@ def main() -> int:
     )
     parser.add_argument("--write", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--apply-overlays",
+        action="store_true",
+        help="Merge arrstack.oauth.env / obsv/oauth.auto.env into .env and obsv/.env",
+    )
     args = parser.parse_args()
+
+    arr_oauth = args.arr_oauth_env or default_arr_oauth_path()
+    if args.apply_overlays:
+        apply_overlays(arr_oauth, args.arr_env, args.obsv_oauth_env, args.obsv_env)
+        return 0
 
     identity = load_env(args.identity_env)
     arr = load_env(args.arr_env)
@@ -150,11 +188,6 @@ def main() -> int:
     arr_updates = mealie_updates(identity, lan)
     arr_updates.update(audiobookshelf_updates(identity))
     grafana = grafana_updates(identity, lan, arr)
-
-    arr_oauth = args.arr_oauth_env
-    if arr_oauth is None:
-        data = arr.get("FOLDER_FOR_DATA", "").strip()
-        arr_oauth = Path(data) / "arrstack.oauth.env" if data else ROOT / "arrstack.oauth.env"
 
     # Always prefer host-side state files so the git checkout stays aligned with SOPS.
     write_env(arr_oauth, arr_updates, write=args.write, dry_run=args.dry_run)

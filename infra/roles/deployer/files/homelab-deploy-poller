@@ -2,6 +2,8 @@
 # Poll GitHub Deployments for environment=homelab and trigger homelab-deploy --now.
 set -euo pipefail
 
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin${PATH:+:$PATH}"
+
 REPO="${GITHUB_REPOSITORY:?set GITHUB_REPOSITORY=owner/name}"
 TOKEN_FILE="${GITHUB_TOKEN_FILE:-/etc/homelab/github-token}"
 STATE_DIR="${STATE_DIR:-/var/lib/homelab-deploy}"

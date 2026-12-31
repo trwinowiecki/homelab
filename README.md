@@ -72,7 +72,8 @@ Workstation (or the CT 105 deploy agent at 02:00 America/New_York):
 ```
 
 Manual early deploy from GitHub: Actions → **deploy-now**. From the LAN:
-`ssh deployer homelab-deploy --now [targets]`. Host substrate: `infra/` (Ansible).
+`ssh deployer /usr/local/sbin/homelab-deploy --now [targets]`. Host substrate: `infra/` (Ansible).
+Agent bootstrap and remaining manual steps: [docs/gitops-deploy-agent.md](docs/gitops-deploy-agent.md).
 
 Validate locally before shipping:
 

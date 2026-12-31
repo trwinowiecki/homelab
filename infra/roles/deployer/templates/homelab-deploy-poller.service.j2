@@ -4,6 +4,7 @@ After=network-online.target
 
 [Service]
 Type=oneshot
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 Environment=GITHUB_REPOSITORY={{ deployer_github_repository | default('') }}
 Environment=GITHUB_TOKEN_FILE=/etc/homelab/github-token
 Environment=REPO_DIR={{ deployer_repo_dir }}

@@ -174,6 +174,12 @@ deploy_obsv() {
   need_file obsv/docker-compose.yaml
   webhook_from_obsv_env
 
+  if [[ $DRY_RUN == false ]]; then
+    python3 scripts/sync_identity_oauth_env.py --apply-overlays
+  else
+    echo "DRY: python3 scripts/sync_identity_oauth_env.py --apply-overlays"
+  fi
+
   echo "Validating compose locally..."
   compose_config_local -f obsv/docker-compose.yaml --env-file obsv/.env
 
@@ -266,11 +272,11 @@ deploy_identity() {
     echo "Syncing LDAP outpost token..."
     python3 scripts/sync_ldap_outpost_token.py --identity-env identity/.env --pve-ssh "${PVE_SSH}" --ct 100 --compose-dir "${CONFIG_IN_CT}/identity"
     pct "cd ${CONFIG_IN_CT}/identity && docker compose restart ldap-outpost"
-    echo "Syncing OIDC env into .env and obsv/.env..."
+    echo "Syncing OIDC env into host-side overlay files..."
     python3 scripts/sync_identity_oauth_env.py --identity-env identity/.env --write
     python3 scripts/print_identity_manual_steps.py
     echo ""
-    echo "Next: ./deploy.sh arrstack obsv  # restart Mealie/Grafana with synced OIDC env"
+    echo "Next: ./deploy.sh arrstack obsv  # merge overlays into .env and restart Mealie/Grafana"
   else
     echo "DRY: python3 scripts/apply_identity_blueprints.py"
     echo "DRY: python3 scripts/sync_jellyfin_ldap_bind.py"
@@ -354,6 +360,12 @@ deploy_arrstack() {
   need_file docker-compose.yaml
   need_file .env
   need_file .env.example
+
+  if [[ $DRY_RUN == false ]]; then
+    python3 scripts/sync_identity_oauth_env.py --apply-overlays
+  else
+    echo "DRY: python3 scripts/sync_identity_oauth_env.py --apply-overlays"
+  fi
 
   echo "Validating compose locally..."
   compose_config_local -f docker-compose.yaml --env-file .env

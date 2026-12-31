@@ -26,3 +26,5 @@ deployer_auto_targets:
   - identity
   - pangolin/site
 deployer_github_repository: trwinowiecki/homelab
+deployer_site_env: "{{ playbook_dir }}/../secrets/site.env"
+deployer_pve_host: "{{ ansible_host }}"

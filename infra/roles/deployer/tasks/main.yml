@@ -167,6 +167,8 @@
     pct push {{ deployer_ctid }} "$stage/allowed_signers" /etc/homelab/allowed_signers
     pct push {{ deployer_ctid }} "$stage/homelab-deploy" /usr/local/sbin/homelab-deploy
     pct push {{ deployer_ctid }} "$stage/homelab-deploy-poller" /usr/local/sbin/homelab-deploy-poller
+    pct exec {{ deployer_ctid }} -- ln -sfn /usr/local/sbin/homelab-deploy /usr/local/bin/homelab-deploy
+    pct exec {{ deployer_ctid }} -- ln -sfn /usr/local/sbin/homelab-deploy-poller /usr/local/bin/homelab-deploy-poller
     pct push {{ deployer_ctid }} "$stage/homelab-deploy.service" /etc/systemd/system/homelab-deploy.service
     pct push {{ deployer_ctid }} "$stage/homelab-deploy.timer" /etc/systemd/system/homelab-deploy.timer
     pct push {{ deployer_ctid }} "$stage/homelab-deploy-poller.service" /etc/systemd/system/homelab-deploy-poller.service
@@ -199,12 +201,15 @@
         rm -rf {{ deployer_repo_dir }}
       fi
       if [[ ! -d {{ deployer_repo_dir }}/.git ]]; then
-        timeout 120 git clone --branch {{ deployer_branch }} --depth 1 \
+        timeout 120 git clone --branch {{ deployer_branch }} \
           {{ deployer_repo_url | quote }} {{ deployer_repo_dir | quote }}
       else
         cd {{ deployer_repo_dir }}
         git remote set-url origin {{ deployer_repo_url | quote }}
-        timeout 120 git fetch --depth 1 origin {{ deployer_branch | quote }}
+        if [[ $(git rev-parse --is-shallow-repository) == true ]]; then
+          timeout 120 git fetch --unshallow origin || true
+        fi
+        timeout 120 git fetch origin {{ deployer_branch | quote }}
         git checkout {{ deployer_branch | quote }}
         git merge --ff-only FETCH_HEAD || git reset --hard "origin/{{ deployer_branch }}"
       fi
@@ -217,10 +222,126 @@
   async: 150
   poll: 5
 
-- name: Reminder — restrict pve authorized_keys
+- name: Check for decrypted site.env on the controller
+  ansible.builtin.stat:
+    path: "{{ deployer_site_env }}"
+  delegate_to: localhost
+  become: false
+  register: deployer_site_env_stat
+
+- name: Read site addresses for deployer SSH
+  ansible.builtin.shell: |
+    set -euo pipefail
+    awk -F= '
+      $1=="SITE_DEPLOYER_IP" {print "deployer_ip="$2}
+      $1=="SITE_PVE_HOST" {print "pve_host="$2}
+      $1=="SITE_NEWT_IP" {print "newt_ip="$2}
+      $1=="SITE_NEWT_CTID" {print "newt_ctid="$2}
+    ' {{ deployer_site_env | quote }}
+  args:
+    executable: /bin/bash
+  delegate_to: localhost
+  become: false
+  register: deployer_site_addrs
+  changed_when: false
+  when: deployer_site_env_stat.stat.exists
+
+- name: Default deployer SSH facts
+  ansible.builtin.set_fact:
+    deployer_from_ip: ""
+    deployer_scan_pve_host: "{{ deployer_pve_host }}"
+    deployer_newt_ip: ""
+    deployer_newt_ctid: "103"
+
+- name: Set deployer SSH facts from site.env
+  ansible.builtin.set_fact:
+    deployer_from_ip: >-
+      {{
+        (deployer_site_addrs.stdout_lines | default([])
+         | select('match', '^deployer_ip=') | map('regex_replace', '^deployer_ip=', '')
+         | list | first | default('')) | trim
+      }}
+    deployer_scan_pve_host: >-
+      {{
+        (deployer_site_addrs.stdout_lines | default([])
+         | select('match', '^pve_host=') | map('regex_replace', '^pve_host=', '')
+         | list | first | default(deployer_pve_host)) | trim
+      }}
+    deployer_newt_ip: >-
+      {{
+        (deployer_site_addrs.stdout_lines | default([])
+         | select('match', '^newt_ip=') | map('regex_replace', '^newt_ip=', '')
+         | list | first | default('')) | trim
+      }}
+    deployer_newt_ctid: >-
+      {{
+        (deployer_site_addrs.stdout_lines | default([])
+         | select('match', '^newt_ctid=') | map('regex_replace', '^newt_ctid=', '')
+         | list | first | default('103')) | trim
+      }}
+  when: deployer_site_env_stat.stat.exists
+
+- name: Ensure CT 105 deploy key, known_hosts, and restricted SSH trust
+  ansible.builtin.shell: |
+    set -euo pipefail
+    pct exec {{ deployer_ctid }} -- bash -lc '
+      set -euo pipefail
+      mkdir -p /root/.ssh
+      chmod 700 /root/.ssh
+      if [[ ! -f /root/.ssh/id_ed25519 ]]; then
+        ssh-keygen -t ed25519 -N "" -f /root/.ssh/id_ed25519 -C deployer@ct{{ deployer_ctid }}
+      fi
+    '
+    pubkey=$(pct exec {{ deployer_ctid }} -- cat /root/.ssh/id_ed25519.pub)
+    from_ip={{ deployer_from_ip | quote }}
+    pve_host={{ deployer_scan_pve_host | quote }}
+    newt_ip={{ deployer_newt_ip | quote }}
+    newt_ctid={{ deployer_newt_ctid | quote }}
+    if [[ -z ${from_ip} ]]; then
+      from_ip=$(pct exec {{ deployer_ctid }} -- hostname -I | awk '{print $1}')
+    fi
+    pct exec {{ deployer_ctid }} -- bash -lc "
+      set -euo pipefail
+      touch /root/.ssh/known_hosts
+      chmod 644 /root/.ssh/known_hosts
+      ssh-keyscan -H ${pve_host} >> /root/.ssh/known_hosts
+      if [[ -n '${newt_ip}' ]]; then
+        ssh-keyscan -H ${newt_ip} >> /root/.ssh/known_hosts || true
+      fi
+      sort -u /root/.ssh/known_hosts -o /root/.ssh/known_hosts
+    "
+    install_key() {
+      local dest=$1
+      mkdir -p "$(dirname "$dest")"
+      touch "$dest"
+      chmod 600 "$dest"
+      if grep -F "$pubkey" "$dest" >/dev/null; then
+        return 0
+      fi
+      printf '%s\nfrom="%s" %s\n' "# homelab-ct{{ deployer_ctid }}-deployer" "$from_ip" "$pubkey" >> "$dest"
+    }
+    install_key /root/.ssh/authorized_keys
+    if pct status "${newt_ctid}" >/dev/null 2>&1; then
+      pct exec "${newt_ctid}" -- bash -lc 'mkdir -p /root/.ssh && chmod 700 /root/.ssh && touch /root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys'
+      tmp=$(mktemp)
+      pct pull "${newt_ctid}" /root/.ssh/authorized_keys "$tmp" || true
+      if ! grep -F "$pubkey" "$tmp" >/dev/null; then
+        printf '%s\nfrom="%s" %s\n' "# homelab-ct{{ deployer_ctid }}-deployer" "$from_ip" "$pubkey" >> "$tmp"
+        pct push "${newt_ctid}" "$tmp" /root/.ssh/authorized_keys
+        pct exec "${newt_ctid}" -- chmod 600 /root/.ssh/authorized_keys
+      fi
+      rm -f "$tmp"
+    fi
+    echo "deployer pubkey: $pubkey"
+    echo "restricted from=${from_ip}"
+  args:
+    executable: /bin/bash
+
+- name: Reminder — GitHub token stays manual
   ansible.builtin.debug:
     msg: >-
-      Add the deployer SSH key to pve authorized_keys with from=<CT105-IP>.
-      Place a fine-grained GitHub token (deployments scope) at
-      /etc/homelab/github-token inside the CT. Fill allowed_signers with your
-      signing key + GitHub web-flow.
+      Place a fine-grained GitHub token (Deployments: Read and write) at
+      /etc/homelab/github-token inside CT {{ deployer_ctid }} if you want
+      deploy-now polling. Nightly deploys do not need it.
+      Smoke-test with: pct exec {{ deployer_ctid }} -- /usr/local/sbin/homelab-deploy --dry-run.
+      pve and adguard stay manual targets (./deploy.sh pve / adguard).

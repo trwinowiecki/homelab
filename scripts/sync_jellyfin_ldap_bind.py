@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 import os
-import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -13,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from authentik_ak_shell import sync_ak_shell_remote  # noqa: E402
 from identity_oauth import is_placeholder, load_env  # noqa: E402
 
 SHELL_SCRIPT = """
@@ -38,28 +38,14 @@ print("jellyfin ldap bind password synced")
 
 
 def sync_remote(pve_ssh: str, ct_id: str, compose_dir: str, token: str) -> int:
-    # Token goes through stdin into a mode-0600 env file. It must not appear
-    # in ssh/pct/docker argv, where ps would show it.
-    inner = (
-        "umask 077 && tmp=$(mktemp) && trap 'rm -f \"$tmp\"' EXIT && cat > \"$tmp\" && "
-        f"cd {shlex.quote(compose_dir)} && "
-        "docker compose exec -T --env-file \"$tmp\" "
-        "authentik-server ak shell -c "
-        + shlex.quote(SHELL_SCRIPT.strip())
+    return sync_ak_shell_remote(
+        pve_ssh,
+        ct_id,
+        compose_dir,
+        "LDAP_JELLYFIN_BIND_TOKEN",
+        token,
+        SHELL_SCRIPT,
     )
-    result = subprocess.run(
-        ["ssh", pve_ssh, f"pct exec {ct_id} -- bash -lc {shlex.quote(inner)}"],
-        input=f"LDAP_JELLYFIN_BIND_TOKEN={token}\n",
-        text=True,
-        capture_output=True,
-    )
-    if result.stdout:
-        print(result.stdout.strip())
-    if result.returncode != 0 and result.stderr:
-        for line in result.stderr.splitlines():
-            if "Traceback" in line or "Error" in line:
-                print(line, file=sys.stderr)
-    return result.returncode
 
 
 def sync_local(compose_dir: Path, token: str) -> int:
