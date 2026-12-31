@@ -18,13 +18,13 @@ from identity_oauth import is_placeholder, load_env  # noqa: E402
 SHELL_SCRIPT = """
 import os
 from authentik.core.models import User, Token
+from authentik.stages.password.models import PasswordDevice
 
 token = os.environ["LDAP_JELLYFIN_BIND_TOKEN"]
 user = User.objects.filter(username="ldap_service_account").first()
 if not user:
     raise SystemExit("ldap_service_account missing")
-user.set_password(token)
-user.save()
+PasswordDevice.set_password(user, token)
 Token.objects.update_or_create(
     identifier="jellyfin-ldap-bind",
     defaults={
