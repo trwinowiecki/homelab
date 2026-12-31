@@ -1,52 +1,64 @@
-# Deploy agent (CT 105) — finish by hand
+# Deploy agent (CT 105)
 
-Ansible creates the guest and installs `homelab-deploy`. Three one-time steps
-are still manual so keys never land in git.
+Ansible creates the guest, installs `homelab-deploy`, generates the deploy SSH
+key, seeds `known_hosts`, and authorizes that key on pve and CT 103 with
+`from=<CT 105 IP>`. Remaining manual work is listed below.
 
-## 1. Let CT 105 SSH to pve (restricted key)
-
-The agent deploys by SSHing to pve as root and running `pct` / `rsync`. Generate
-a key **inside** the CT, then allow it on pve only from that CT's IP.
-
-AdGuard pins CT 105 via `adguard/dhcp-leases.yaml` (`SITE_DEPLOYER_IP`, example
-`192.168.1.205`) on `./deploy.sh adguard`. Renew or reboot the CT after that
-deploy so the reserved address is live before you lock `from=` below.
+Decrypt site secrets and render inventory before the playbook so the role can
+read `SITE_DEPLOYER_IP`, `SITE_PVE_HOST`, and `SITE_NEWT_IP`:
 
 ```bash
-# On pve — learn the CT address (should match SITE_DEPLOYER_IP after lease renew)
-pct exec 105 -- hostname -I
-
-# Inside CT 105 — create a deploy key (no passphrase)
-pct exec 105 -- bash -lc '
-  set -euo pipefail
-  mkdir -p /root/.ssh && chmod 700 /root/.ssh
-  if [[ ! -f /root/.ssh/id_ed25519 ]]; then
-    ssh-keygen -t ed25519 -N "" -f /root/.ssh/id_ed25519 -C deployer@ct105
-  fi
-  cat /root/.ssh/id_ed25519.pub
-'
+./scripts/secrets.sh decrypt
+python3 scripts/render_site_templates.py
+cd infra && ansible-playbook site.yml --tags deployer
 ```
 
-On pve, append that public key to `/root/.ssh/authorized_keys` with a `from=`
-restriction (replace the IP and the key material):
+AdGuard pins CT 105 via `adguard/dhcp-leases.yaml` (`SITE_DEPLOYER_IP`) on
+`./deploy.sh adguard`. Renew or reboot the CT after that deploy so the reserved
+address matches the `from=` restriction.
 
-```text
-from="192.168.1.205" ssh-ed25519 AAAA... deployer@ct105
-```
+## What Ansible does
 
-Also seed known_hosts inside the CT so the first deploy does not hang:
+- Creates CT 105 if it is missing (needs a `debian-13-standard` template on pve).
+- Installs git, openssh-client, curl, jq, python3, ca-certificates, rsync, gnupg,
+  age, and sops.
+- Imports the GitHub web-flow GPG key used by squash merges.
+- Installs `/usr/local/sbin/homelab-deploy` (also linked in `/usr/local/bin`) and
+  systemd timers. Units set
+  `PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin` so `sops`
+  is found.
+- Clones a full (not shallow) copy of `main` into `/opt/homelab`.
+- Creates `/root/.ssh/id_ed25519` inside the CT if needed.
+- Adds pve (and Newt, when `SITE_NEWT_IP` is set) to the CT `known_hosts`.
+- Appends the CT public key to pve `/root/.ssh/authorized_keys` and CT 103
+  `/root/.ssh/authorized_keys` as `from="<SITE_DEPLOYER_IP>"`.
+
+`pct exec` PATH does not include `/usr/local/sbin`. Use the full path or the
+`/usr/local/bin` symlink:
 
 ```bash
-pct exec 105 -- bash -lc 'ssh-keyscan -H 192.168.1.200 >> /root/.ssh/known_hosts'
+pct exec 105 -- /usr/local/sbin/homelab-deploy --dry-run
+pct exec 105 -- homelab-deploy --dry-run
 ```
 
-Quick check:
+The agent sets `SKIP_LOCAL_COMPOSE_CONFIG=1` (no Docker daemon on CT 105).
+`deploy.sh` still runs `docker compose config` on the target guests via `pct`.
+
+## Auto vs manual deploy targets
+
+The agent deploys `identity`, `arrstack`, `obsv`, `jellyfin`, and `pangolin/site`.
+Identity runs before arrstack/obsv so OIDC overlay files exist before those
+stacks merge them into `.env`. If identity is in the plan, arrstack and obsv are
+added after it.
+
+These stay manual (DNS blip / host packages):
 
 ```bash
-pct exec 105 -- ssh -o BatchMode=yes root@192.168.1.200 'hostname'
+./deploy.sh pve
+./deploy.sh adguard
 ```
 
-## 2. GitHub token for deploy-now polling
+## 1. GitHub token for deploy-now polling
 
 Only needed if you want the GitHub Actions **deploy-now** button. The nightly
 2am timer does not use it.
@@ -75,7 +87,10 @@ pct exec 105 -- systemctl restart homelab-deploy-poller.timer
 pct exec 105 -- systemctl start homelab-deploy-poller.service
 ```
 
-## 3. Commit signature check
+Optional Discord notices: install a webhook URL at
+`/etc/homelab/discord-webhook` (mode 0600). Missing file is ignored.
+
+## 2. Commit signature check
 
 `homelab-deploy` refuses to deploy an unsigned `main`. Two signature forms:
 
@@ -101,19 +116,43 @@ cd infra && ansible-playbook site.yml --tags deployer
 pct push 105 infra/roles/deployer/files/allowed_signers /etc/homelab/allowed_signers
 ```
 
-The agent sets `SKIP_LOCAL_COMPOSE_CONFIG=1` (no Docker daemon on CT 105).
-`deploy.sh` still runs `docker compose config` on the target guests via `pct`.
+The first successful run with no `deployed.sha` deploys every auto target from
+whatever `main` currently is.
 
-**Do not** re-enable a working agent against an old `main` before the sync PR
-merges — the first successful run with no `deployed.sha` deploys every auto
-target from whatever `main` currently is.
+## 3. If SSH trust was skipped
+
+The role needs decrypted `secrets/site.env` for `SITE_DEPLOYER_IP`. If that file
+was missing, finish trust by hand. Print the key Ansible created:
+
+```bash
+pct exec 105 -- cat /root/.ssh/id_ed25519.pub
+```
+
+On pve and CT 103, append:
+
+```text
+from="192.168.1.205" ssh-ed25519 AAAA... deployer@ct105
+```
+
+Replace the example IP with `SITE_DEPLOYER_IP`. Then:
+
+```bash
+pct exec 105 -- ssh -o BatchMode=yes root@<pve-host> 'hostname'
+pct exec 105 -- ssh -o BatchMode=yes root@<newt-host> 'hostname'
+```
+
+`pangolin/site` deploy fails with permission denied until CT 103 accepts the key.
 
 ## Smoke test
 
 ```bash
-pct exec 105 -- homelab-deploy --dry-run
-pct exec 105 -- homelab-deploy --now   # only after signers + pve SSH work + sync merged
+pct exec 105 -- /usr/local/sbin/homelab-deploy --dry-run
+pct exec 105 -- /usr/local/sbin/homelab-deploy --now   # only after pve SSH works
 ```
 
 Nightly timer: `systemctl list-timers homelab-deploy*` inside CT 105.
 Manual from GitHub: Actions → **deploy-now**.
+
+Age key rotation: replace `/etc/homelab/age.key` (Ansible pushes
+`.age/deployer.key` from the control machine) and update SOPS recipients. See
+[secrets-rotation.md](secrets-rotation.md).

@@ -28,13 +28,14 @@ ansible-playbook site.yml --tags deployer          # CT 105 via pct on pve only
 | `pangolin_vps` | Swap, sshd, Docker baseline |
 | `deployer` | CT 105 + `homelab-deploy` (02:00 timer, `--now`, GitHub Deployment poller) |
 
-After the role succeeds, finish the three manual steps in
-[docs/gitops-deploy-agent.md](../docs/gitops-deploy-agent.md) (pve SSH key,
-GitHub deployments token, `allowed_signers`). Then:
+The deployer role generates the CT 105 SSH key, seeds `known_hosts`, and
+authorizes that key on pve and CT 103. Remaining manual work (GitHub
+deployments token, optional Discord webhook) is in
+[docs/gitops-deploy-agent.md](../docs/gitops-deploy-agent.md). Then:
 
 ```bash
-pct exec 105 -- homelab-deploy --dry-run
-pct exec 105 -- homelab-deploy --now arrstack
+pct exec 105 -- /usr/local/sbin/homelab-deploy --dry-run
+pct exec 105 -- /usr/local/sbin/homelab-deploy --now arrstack
 ```
 
 From GitHub: Actions → **deploy-now**.

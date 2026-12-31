@@ -123,7 +123,8 @@ The **private** local history (`pre-gitops-baseline` / old `init`) must never be
 `./deploy.sh` decrypts SOPS, renders `*.tmpl`, then rsyncs plaintext `.env` to `/mnt/config/.env`
 (atomic replace; safe on CIFS). API keys go to `${FOLDER_FOR_DATA}/arrstack.auto.env` instead.
 Generated OIDC values go to host-side `arrstack.oauth.env` / `obsv/oauth.auto.env`, not back into
-the SOPS-managed `.env` files.
+the SOPS-managed `.env` files. `./deploy.sh arrstack` and `./deploy.sh obsv` merge those overlays
+into the plaintext `.env` files that Compose interpolates.
 
 When writing documentation, commit messages, or chat output, refer to these by variable name
 (`VPN_PASSWORD`, `api_key`) rather than reproducing the values. See [docs/secrets-rotation.md](docs/secrets-rotation.md).

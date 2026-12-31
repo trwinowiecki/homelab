@@ -11,7 +11,7 @@ Create one OAuth2/OIDC application per service in Authentik. After login, the Au
 
 ## Mealie
 
-Set in root `.env` (synced by `./deploy.sh identity`):
+Set in root `.env` (identity writes `arrstack.oauth.env`; `./deploy.sh arrstack` merges it):
 
 ```
 MEALIE_OIDC_ENABLED=true
@@ -33,7 +33,7 @@ strategy (`./deploy.sh arrstack` does this automatically).
 
 ## Grafana
 
-Set in `obsv/.env` (synced by `./deploy.sh identity`). Token/userinfo use `http://<LOCAL_DOCKER_IP>:9000`
+Set in `obsv/.env` (identity writes `obsv/oauth.auto.env`; `./deploy.sh obsv` merges it). Token/userinfo use `http://<LOCAL_DOCKER_IP>:9000`
 so Grafana avoids Caddy's internal CA. `GF_SERVER_ROOT_URL` must match the public URL or Authentik
 rejects the redirect URI. Anonymous access is disabled when OIDC is synced; Caddy no longer
 forward-auths Grafana — login is handled in Grafana via Authentik OIDC.
