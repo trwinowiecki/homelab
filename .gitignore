@@ -10,6 +10,7 @@ __pycache__/
 # Rendered Authentik blueprints contain client secrets and the Discord webhook.
 identity/authentik/blueprint-pangolin.yaml
 identity/authentik/blueprint-events-discord.yaml
+identity/docker-compose.authentik-hop.yaml
 
 # Age private keys and plaintext decrypt outputs
 .age/

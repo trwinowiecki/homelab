@@ -35,10 +35,13 @@ python3 scripts/merge_identity_env.py --write      # merge + auto-fill secrets (
 
 1. Merges `identity/.env` with `identity/.env.example` and fills OAuth/LDAP secrets (`scripts/merge_identity_env.py`)
 2. Renders Authentik blueprints from `identity/authentik/*.yaml.tmpl`
-3. Applies blueprints on CT 100 (groups, Caddy forward-auth, OIDC apps, LDAP outpost, optional Pangolin)
-4. Syncs LDAP outpost token and restarts `ldap-outpost`
-5. Syncs Mealie + Grafana + Audiobookshelf OIDC flags into root `.env` and `obsv/.env`
-6. Prints remaining manual steps (`scripts/print_identity_manual_steps.py`)
+3. Walks Authentik through required major.minor hops (`scripts/upgrade_authentik.py`) before the pinned tag
+4. Applies blueprints on CT 100 (groups, Caddy forward-auth, OIDC apps, LDAP outpost, optional Pangolin)
+5. Syncs LDAP outpost token and restarts `ldap-outpost`
+6. Syncs Mealie + Grafana + Audiobookshelf OIDC flags into root `.env` and `obsv/.env`
+7. Prints remaining manual steps (`scripts/print_identity_manual_steps.py`)
+
+Authentik does not support downgrades. Back up `/arrstack/identity/postgresql` before the first deploy that moves off `2025.10.x`. The hop list is `2025.10.4` → `2025.12.6` → `2026.2.7` → `2026.5.10` → `2026.8.7` → `2026.11.1`. `2025.12` moves media from `/arrstack/identity/authentik-media` to `/arrstack/identity/authentik-data/media`. Compose sets `AUTHENTIK_WEB__BASE_URL` to `https://auth.<lan-domain>` and binds HTTP on `0.0.0.0:9000` so Caddy can still reach the server after the 2026.5 listen-address change. Default trusted-proxy CIDRs already include the Docker and LAN ranges Caddy uses.
 
 Then:
 

@@ -229,7 +229,7 @@ deploy_identity() {
   run rsync -a --chmod=600 identity/.env "${PVE_SSH}:${CONFIG_ON_PVE}/identity/.env"
   run rsync -a identity/caddy/Caddyfile "${PVE_SSH}:${CONFIG_ON_PVE}/identity/caddy/Caddyfile"
 
-  pct "mkdir -p ${IDENTITY_DATA}/{caddy-data,caddy-config,postgresql,redis,authentik-media,authentik-templates,authentik-certs,authentik-blueprints}"
+  pct "mkdir -p ${IDENTITY_DATA}/{caddy-data,caddy-config,postgresql,redis,authentik-media,authentik-data,authentik-templates,authentik-certs,authentik-blueprints}"
   pct "rm -rf ${IDENTITY_DATA}/authentik-blueprints/homelab && cp ${CONFIG_IN_CT}/identity/authentik/blueprint-*.yaml ${IDENTITY_DATA}/authentik-blueprints/ && chmod 0644 ${IDENTITY_DATA}/authentik-blueprints/*.yaml"
 
   echo "Ensuring mediastack Docker network exists..."
@@ -237,9 +237,17 @@ deploy_identity() {
 
   run rsync -a --chmod=755 \
     scripts/recreate_stranded_containers.py \
+    scripts/upgrade_authentik.py \
     "${PVE_SSH}:${CONFIG_ON_PVE}/scripts/"
   echo "Removing containers stranded with no Docker network..."
   pct "python3 ${CONFIG_IN_CT}/scripts/recreate_stranded_containers.py"
+
+  echo "Walking Authentik upgrade hops if needed..."
+  if [[ $DRY_RUN == false ]]; then
+    pct "python3 ${CONFIG_IN_CT}/scripts/upgrade_authentik.py --compose-dir ${CONFIG_IN_CT}/identity --data-dir ${IDENTITY_DATA}"
+  else
+    echo "DRY: python3 scripts/upgrade_authentik.py --compose-dir identity --data-dir ${IDENTITY_DATA}"
+  fi
 
   echo "Starting identity (compose up -d --build)..."
   pct "cd ${CONFIG_IN_CT}/identity && docker compose config >/dev/null && docker compose up -d --build && docker compose ps"
