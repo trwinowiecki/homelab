@@ -468,7 +468,7 @@ deploy_arrstack() {
       docker restart audiobookshelf; \
     fi && \
     echo '==> recyclarr sync (TRaSH quality profiles + custom formats)' && \
-    docker compose run --rm recyclarr sync && \
+    docker exec recyclarr recyclarr sync && \
     echo '==> prune stale quality profiles' && \
     python3 scripts/prune_arr_quality_profiles.py --env-file .env && \
     echo '==> configarr (root folders + download clients)' && \

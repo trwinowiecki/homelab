@@ -353,7 +353,7 @@ services:
   ##  Declarative config sidecars
   ###########################################################################
   recyclarr:
-    image: ghcr.io/recyclarr/recyclarr:8@sha256:3e9c41b9ec29bbf65fe846864058730d321a21f7695d8c0d9437b73e34d50ad9
+    image: ghcr.io/recyclarr/recyclarr:9@sha256:a6fc5ce8b9597e05d525520812dfc9fad6e589929fc63de714ed3336894601eb
     container_name: recyclarr
     logging: *default-logging
     restart: unless-stopped
@@ -364,7 +364,6 @@ services:
       - ${FOLDER_FOR_DATA:?err}/recyclarr:/config
     environment:
       - TZ=${TIMEZONE:?err}
-      - CRON_SCHEDULE=@daily
     env_file: *arrstack-auto-env
     depends_on:
       - sonarr

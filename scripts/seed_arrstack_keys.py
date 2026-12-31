@@ -220,6 +220,12 @@ def main() -> int:
 
     apply_homepage_aliases(assignments, changed)
 
+    recyclarr_key = assignments.get("RECYCLARR_API_KEY", "")
+    if not recyclarr_key or recyclarr_key in PLACEHOLDER:
+        recyclarr_key = secrets.token_hex(32)
+        assignments["RECYCLARR_API_KEY"] = recyclarr_key
+        changed.append("RECYCLARR_API_KEY")
+
     puid = int(bare_value(env_vars.get("PUID", "10000")) or "10000")
     pgid = int(bare_value(env_vars.get("PGID", "10000")) or "10000")
 

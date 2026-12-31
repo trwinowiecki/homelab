@@ -116,6 +116,18 @@ class HomepageAliasTests(unittest.TestCase):
             self.assertEqual(assignments["HOMEPAGE_VAR_TRUENAS_API_KEY"], "tn-key-123")
             self.assertIn("HOMEPAGE_VAR_TRUENAS_API_KEY", changed)
 
+    def test_generates_recyclarr_api_key(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp)
+            assignments, changed = build_auto_env_assignments(data_dir, {})
+            self.assertGreaterEqual(len(assignments["RECYCLARR_API_KEY"]), 32)
+            self.assertIn("RECYCLARR_API_KEY", changed)
+            kept, _ = build_auto_env_assignments(
+                data_dir,
+                {"RECYCLARR_API_KEY": assignments["RECYCLARR_API_KEY"]},
+            )
+            self.assertEqual(kept["RECYCLARR_API_KEY"], assignments["RECYCLARR_API_KEY"])
+
 
 if __name__ == "__main__":
     raise SystemExit(unittest.main())

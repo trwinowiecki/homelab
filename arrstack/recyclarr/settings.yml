@@ -11,3 +11,10 @@ resource_providers:
     type: custom-formats
     path: custom-formats/radarr
     service: radarr
+
+# Recyclarr 9 is a persistent server. Daily sync matches the old CRON_SCHEDULE=@daily.
+server:
+  schedule:
+    cron: "@daily"
+  logging:
+    format: text
