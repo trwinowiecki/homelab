@@ -1,4 +1,4 @@
-FROM timberio/vector:0.50.0-debian@sha256:8e81f992197125f736e1fe5d73117ca6b69a0bb69cf3633f82b9233c9769c9c1
+FROM timberio/vector:0.64.0-debian@sha256:7082f74b3b403057f75fdde4233a61e91c665b3c94106cd1792b86c2a5042a63
 USER root
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl python3 ca-certificates \

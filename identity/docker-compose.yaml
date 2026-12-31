@@ -13,7 +13,7 @@ services:
   caddy:
     build:
       context: ./caddy
-    image: homelab-caddy-cloudflare:2.10.2
+    image: homelab-caddy-cloudflare:2.11.9
     container_name: caddy
     logging: *default-logging
     restart: unless-stopped
@@ -41,7 +41,7 @@ services:
   ##  Authentik — identity provider (OIDC, forward-auth, LDAP outpost)
   ###########################################################################
   postgresql:
-    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     container_name: authentik-postgresql
     logging: *default-logging
     restart: unless-stopped
@@ -61,7 +61,7 @@ services:
       - identity
 
   redis:
-    image: redis:alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3
+    image: redis:alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
     container_name: authentik-redis
     logging: *default-logging
     restart: unless-stopped
@@ -78,7 +78,7 @@ services:
       - identity
 
   authentik-server:
-    image: ghcr.io/goauthentik/server:2025.10.2@sha256:8322e449feefcc2416f0401038d5a1a28552c4403b079a59d3b4d978d8f3f530
+    image: ghcr.io/goauthentik/server:2026.11.1@sha256:14657b22a2a406c7f33bf4884c6bef5ae69ac328fd9e8df183adccd9b28f1c9d
     container_name: authentik-server
     logging: *default-logging
     restart: unless-stopped
@@ -96,10 +96,20 @@ services:
       - AUTHENTIK_ERROR_REPORTING__ENABLED=false
       - AUTHENTIK_DISABLE_UPDATE_CHECK=true
       - AUTHENTIK_DISABLE_STARTUP_ANALYTICS=true
+      - AUTHENTIK_WEB__BASE_URL=https://auth.${IDENTITY_LAN_DOMAIN:?err}
+      # 2026.5 defaults to [::]:9000; keep IPv4 so Caddy and published :9000 stay reachable.
+      - AUTHENTIK_LISTEN__HTTP=0.0.0.0:9000
+      - AUTHENTIK_LISTEN__HTTPS=0.0.0.0:9443
     volumes:
-      - /arrstack/identity/authentik-media:/media
+      - /arrstack/identity/authentik-data:/data
       - /arrstack/identity/authentik-templates:/templates
       - /arrstack/identity/authentik-blueprints:/blueprints/homelab:ro
+    healthcheck:
+      test: ["CMD", "ak", "healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
     networks:
       - identity
       - mediastack
@@ -112,7 +122,7 @@ services:
         condition: service_healthy
 
   authentik-worker:
-    image: ghcr.io/goauthentik/server:2025.10.2@sha256:8322e449feefcc2416f0401038d5a1a28552c4403b079a59d3b4d978d8f3f530
+    image: ghcr.io/goauthentik/server:2026.11.1@sha256:14657b22a2a406c7f33bf4884c6bef5ae69ac328fd9e8df183adccd9b28f1c9d
     container_name: authentik-worker
     logging: *default-logging
     restart: unless-stopped
@@ -128,11 +138,14 @@ services:
       - AUTHENTIK_ERROR_REPORTING__ENABLED=false
       - AUTHENTIK_DISABLE_UPDATE_CHECK=true
       - AUTHENTIK_DISABLE_STARTUP_ANALYTICS=true
+      - AUTHENTIK_WEB__BASE_URL=https://auth.${IDENTITY_LAN_DOMAIN:?err}
+      - AUTHENTIK_LISTEN__HTTP=0.0.0.0:9000
+      - AUTHENTIK_LISTEN__HTTPS=0.0.0.0:9443
     # No Docker socket: the LDAP outpost is a compose service, not one the
     # worker launches. A root worker plus the socket is root on the host.
     user: root
     volumes:
-      - /arrstack/identity/authentik-media:/media
+      - /arrstack/identity/authentik-data:/data
       - /arrstack/identity/authentik-templates:/templates
       - /arrstack/identity/authentik-certs:/certs
       - /arrstack/identity/authentik-blueprints:/blueprints/homelab:ro
@@ -145,7 +158,7 @@ services:
         condition: service_healthy
 
   ldap-outpost:
-    image: ghcr.io/goauthentik/ldap:2025.10.2@sha256:a5060a2f1ae7d3abf095a3947ca9ef19e225428f68729b497149f6c8699a6f36
+    image: ghcr.io/goauthentik/ldap:2026.11.1@sha256:883a8de66da87649d1332c57546cfe3d9d05c6bf0e6c76d1e961f70e1c8c4b61
     container_name: authentik-ldap-outpost
     logging: *default-logging
     restart: unless-stopped
@@ -157,6 +170,8 @@ services:
       - AUTHENTIK_HOST=http://authentik-server:9000
       - AUTHENTIK_INSECURE=true
       - AUTHENTIK_TOKEN=${LDAP_OUTPOST_TOKEN:-}
+      - AUTHENTIK_LISTEN__LDAP=0.0.0.0:3389
+      - AUTHENTIK_LISTEN__LDAPS=0.0.0.0:6636
     networks:
       - identity
       - mediastack

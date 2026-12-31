@@ -1,7 +1,8 @@
 # Declarative Jellyfin bootstrap — applied by scripts/bootstrap/jellyfin.py
 # Plugin repos + installs + LDAP (Authentik). No secrets in this file.
 #
-# Media Bar and Ratings have no Jellyfin 12.0 builds yet — omit until authors ship.
+# Ratings still ships 10.11 ABI only — omit until a 12.x build exists.
+# Media Bar has 12.4 builds on the IAmParadox repo.
 
 repositories:
   - name: Jellyfin Stable
@@ -18,6 +19,8 @@ plugins:
     guid: 5e87cc92-571a-4d8d-8d98-d2d4147f9f90
   - name: Intro Skipper
     guid: c83d86bb-a1e0-4c35-a113-e2101cf4ee6b
+  - name: Media Bar
+    guid: 08f615ea-2107-4f04-89cc-091035f54448
   - name: LDAP-Auth
     guid: 958aad66-3784-4d2a-b89a-a7b6fab6e25c
 

@@ -16,6 +16,10 @@ fi
 set -a
 # shellcheck disable=SC1090
 source "$ENV_FILE"
+if [[ -f ../versions.env ]]; then
+  # shellcheck disable=SC1091
+  source ../versions.env
+fi
 set +a
 
 MISSING=()
@@ -33,7 +37,12 @@ ssh "$SITE_SSH_HOST" "mkdir -p ${SITE_REMOTE_DIR}"
 
 echo "Syncing connector..."
 rsync -av docker-compose.yml blueprint.yaml "$SITE_SSH_HOST:${SITE_REMOTE_DIR}/"
-rsync -av --chmod=600 "$ENV_FILE" "$SITE_SSH_HOST:${SITE_REMOTE_DIR}/.env"
+# Overlay version pins so a stale NEWT_VERSION in site/.env cannot stick.
+MERGED_ENV=$(mktemp)
+trap 'rm -f "$MERGED_ENV"' EXIT
+grep -vE '^(NEWT_VERSION)=' "$ENV_FILE" >"$MERGED_ENV" || true
+printf 'NEWT_VERSION=%s\n' "$NEWT_VERSION" >>"$MERGED_ENV"
+rsync -av --chmod=600 "$MERGED_ENV" "$SITE_SSH_HOST:${SITE_REMOTE_DIR}/.env"
 
 echo "Starting connector..."
 ssh "$SITE_SSH_HOST" \

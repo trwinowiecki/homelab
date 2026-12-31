@@ -1,4 +1,4 @@
-FROM grafana/grafana:13.1.3@sha256:ab5cb380e3ff3172d6c8bd2e7cfd31cce977d2881b260e1f5bc089bf0b759b43
+FROM grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
 USER root
 ENV GF_PATHS_PLUGINS=/opt/grafana-plugins
 RUN mkdir -p /opt/grafana-plugins \

@@ -107,14 +107,14 @@ No GPU passthrough on CT 100, so Tdarr is CPU-bound — see F-06. Jellyfin Docke
 
 ### CT 104 — `jellyfin-docker` (production)
 
-Dedicated Docker guest for Jellyfin 12.0. Not merged into CT 100.
+Dedicated Docker guest for Jellyfin 12.4. Not merged into CT 100.
 
 - Address: `<jellyfin-host>/24` (static in LXC net0), MAC `BC:24:11:A4:10:04`
 - 3 cores, 4 GB RAM, 1 GB swap, 32 GB rootfs on `local-lvm`
 - Debian 13, unprivileged, `features: nesting=1`, Docker Engine
 - `dev0: /dev/dri/renderD128,gid=10000` (sole GPU holder; native CT 101 destroyed 2026-09-29)
 - `mp0` → `/mnt/media`, `mp1` → `/mnt/config`
-- Compose: `jellyfin/jellyfin:12.0` via `./deploy.sh jellyfin`
+- Compose: `jellyfin/jellyfin:12.4` via `./deploy.sh jellyfin`
 - LAN HTTPS: Caddy on CT 100 → `<jellyfin-host>:8096`
 - Public HTTPS: Pangolin → `<jellyfin-host>:8096`
 - LDAP: Authentik outpost on CT 100 `<arrstack-host>:3389`

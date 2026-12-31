@@ -181,7 +181,7 @@ deploy_obsv() {
   # Data dirs live on the LXC SSD, not the CIFS share and not on pve.
   # Grafana provisioning is copied off CIFS because that share is 0770 and
   # Grafana runs as uid 472.
-  pct "mkdir -p ${OBSV_DATA}/victoria-logs ${OBSV_DATA}/vector-buffer ${OBSV_DATA}/victoria-metrics ${OBSV_DATA}/grafana ${OBSV_DATA}/grafana-provisioning ${OBSV_DATA}/grafana-dashboards ${OBSV_DATA}/log-watch && touch ${OBSV_DATA}/deploy-markers.log && touch /arrstack/config/arrstack.auto.env && chown -R ${PUID}:${PGID} ${OBSV_DATA}/victoria-logs ${OBSV_DATA}/vector-buffer ${OBSV_DATA}/victoria-metrics ${OBSV_DATA}/deploy-markers.log ${OBSV_DATA}/log-watch && chown -R 472:472 ${OBSV_DATA}/grafana ${OBSV_DATA}/grafana-provisioning ${OBSV_DATA}/grafana-dashboards"
+  pct "mkdir -p ${OBSV_DATA}/victoria-logs ${OBSV_DATA}/vector-buffer ${OBSV_DATA}/victoria-metrics ${OBSV_DATA}/grafana ${OBSV_DATA}/grafana-provisioning ${OBSV_DATA}/grafana-dashboards ${OBSV_DATA}/log-watch ${OBSV_DATA}/dozzle && touch ${OBSV_DATA}/deploy-markers.log && touch /arrstack/config/arrstack.auto.env && chown -R ${PUID}:${PGID} ${OBSV_DATA}/victoria-logs ${OBSV_DATA}/vector-buffer ${OBSV_DATA}/victoria-metrics ${OBSV_DATA}/deploy-markers.log ${OBSV_DATA}/log-watch ${OBSV_DATA}/dozzle && chown -R 472:472 ${OBSV_DATA}/grafana ${OBSV_DATA}/grafana-provisioning ${OBSV_DATA}/grafana-dashboards"
 
   echo "Syncing obsv/ → ${PVE_SSH}:${CONFIG_ON_PVE}/obsv/"
   run rsync -a --delete \
@@ -229,7 +229,7 @@ deploy_identity() {
   run rsync -a --chmod=600 identity/.env "${PVE_SSH}:${CONFIG_ON_PVE}/identity/.env"
   run rsync -a identity/caddy/Caddyfile "${PVE_SSH}:${CONFIG_ON_PVE}/identity/caddy/Caddyfile"
 
-  pct "mkdir -p ${IDENTITY_DATA}/{caddy-data,caddy-config,postgresql,redis,authentik-media,authentik-templates,authentik-certs,authentik-blueprints}"
+  pct "mkdir -p ${IDENTITY_DATA}/{caddy-data,caddy-config,postgresql,redis,authentik-media,authentik-data,authentik-templates,authentik-certs,authentik-blueprints}"
   pct "rm -rf ${IDENTITY_DATA}/authentik-blueprints/homelab && cp ${CONFIG_IN_CT}/identity/authentik/blueprint-*.yaml ${IDENTITY_DATA}/authentik-blueprints/ && chmod 0644 ${IDENTITY_DATA}/authentik-blueprints/*.yaml"
 
   echo "Ensuring mediastack Docker network exists..."
@@ -237,9 +237,17 @@ deploy_identity() {
 
   run rsync -a --chmod=755 \
     scripts/recreate_stranded_containers.py \
+    scripts/upgrade_authentik.py \
     "${PVE_SSH}:${CONFIG_ON_PVE}/scripts/"
   echo "Removing containers stranded with no Docker network..."
   pct "python3 ${CONFIG_IN_CT}/scripts/recreate_stranded_containers.py"
+
+  echo "Walking Authentik upgrade hops if needed..."
+  if [[ $DRY_RUN == false ]]; then
+    pct "python3 ${CONFIG_IN_CT}/scripts/upgrade_authentik.py --compose-dir ${CONFIG_IN_CT}/identity --data-dir ${IDENTITY_DATA}"
+  else
+    echo "DRY: python3 scripts/upgrade_authentik.py --compose-dir identity --data-dir ${IDENTITY_DATA}"
+  fi
 
   echo "Starting identity (compose up -d --build)..."
   pct "cd ${CONFIG_IN_CT}/identity && docker compose config >/dev/null && docker compose up -d --build && docker compose ps"
@@ -468,7 +476,7 @@ deploy_arrstack() {
       docker restart audiobookshelf; \
     fi && \
     echo '==> recyclarr sync (TRaSH quality profiles + custom formats)' && \
-    docker compose run --rm recyclarr sync && \
+    docker exec recyclarr recyclarr sync && \
     echo '==> prune stale quality profiles' && \
     python3 scripts/prune_arr_quality_profiles.py --env-file .env && \
     echo '==> configarr (root folders + download clients)' && \

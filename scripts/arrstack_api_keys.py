@@ -344,6 +344,12 @@ def build_auto_env_assignments(
         out["SESSION_SECRET"] = session
         changed.append("SESSION_SECRET")
 
+    recyclarr_key = bare_value(out.get("RECYCLARR_API_KEY", ""))
+    if not recyclarr_key or recyclarr_key in PLACEHOLDER:
+        recyclarr_key = secrets.token_hex(32)
+        out["RECYCLARR_API_KEY"] = recyclarr_key
+        changed.append("RECYCLARR_API_KEY")
+
     for extra in (
         "BINDERY_API_KEY",
         "AUDIOBOOKSHELF_API_KEY",

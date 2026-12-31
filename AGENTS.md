@@ -169,6 +169,7 @@ because UI ports bind `127.0.0.1`).
 - API keys live in `${FOLDER_FOR_DATA}/arrstack.auto.env` (auto-synced); VPN creds stay in `/mnt/config/.env`.
 - `SABNZBD_API_KEY` and usenet provider/indexer credentials are filled in after purchase.
 - Mixarr `SESSION_SECRET` is auto-generated in `arrstack.auto.env` on first sync.
+- Recyclarr `RECYCLARR_API_KEY` is auto-generated in `arrstack.auto.env` on first seed/sync.
 - Seerr reuses the `jellyseerr` config volume; ownership must be `1000:1000` (see `docs/arrstack.md`).
 
 Compose images are pinned as `tag@sha256:…`. Renovate opens version/digest PRs; the deploy agent

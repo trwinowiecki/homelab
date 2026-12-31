@@ -56,7 +56,7 @@ echo
 
 cd $FOLDER_FOR_YAMLS
 mkdir -p $FOLDER_FOR_DATA/{audiobookshelf/{config,metadata},bazarr,bindery,configarr,gluetun,homepage,jellyseerr,lidarr,mealie,mealie-og-sync,mediamap,mixarr,portainer,prowlarr,qbittorrent,radarr,recyclarr,sabnzbd,sonarr,tdarr/{server,configs,logs},tdarr-node}
-mkdir -p /arrstack/identity/{caddy-data,caddy-config,postgresql,redis,authentik-media,authentik-templates,authentik-certs}
+mkdir -p /arrstack/identity/{caddy-data,caddy-config,postgresql,redis,authentik-media,authentik-data,authentik-templates,authentik-certs}
 mkdir -p $FOLDER_FOR_MEDIA/media/{anime,audio,books,comics,movies,music,photos,tv,xxx}
 mkdir -p $FOLDER_FOR_DOWNLOADS/usenet/{complete,incomplete}
 mkdir -p $FOLDER_FOR_DOWNLOADS/torrents/{complete,incomplete}

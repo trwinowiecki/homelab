@@ -105,7 +105,7 @@ the listen socket is still on `tun0` (`docker exec gluetun awk '$2 ~ /:1AE1$/ {p
 
 | Path | Applied by |
 | --- | --- |
-| `arrstack/recyclarr.yml` | `recyclarr` container (daily cron) |
+| `arrstack/recyclarr.yml` | `recyclarr` container (daily server schedule) |
 | `arrstack/configarr/config.yml` | `docker compose run --rm configarr` |
 | `arrstack/prowlarr/bootstrap.yml` | `scripts/apply_arrstack_bootstrap.py` |
 | `arrstack/sabnzbd/bootstrap.yml` | `scripts/apply_arrstack_bootstrap.py` |
@@ -283,7 +283,7 @@ Deploy waits up to 60s for Gluetun, then continues without qBittorrent if still 
 
 ### TRaSH quality profiles (Recyclarr)
 
-Recyclarr v8 syncs guide-backed profiles from [arrstack/recyclarr.yml](../arrstack/recyclarr.yml).
+Recyclarr v9 syncs guide-backed profiles from [arrstack/recyclarr.yml](../arrstack/recyclarr.yml).
 Each deploy runs `recyclarr sync`, then prunes any other quality profiles:
 
 | App | Profiles kept |
@@ -345,10 +345,13 @@ Profiles still assigned to existing series/movies are not deleted (prune logs a 
 
 ### Recyclarr
 
-After API keys are synced to `arrstack.auto.env` (automatic on deploy):
+Recyclarr 9 runs as a persistent server. `RECYCLARR_API_KEY` is generated into
+`arrstack.auto.env` on deploy. The daily schedule lives in
+[arrstack/recyclarr/settings.yml](../arrstack/recyclarr/settings.yml). After the
+container is up:
 
 ```bash
-docker compose run --rm recyclarr sync
+docker exec recyclarr recyclarr sync
 ```
 
 ### Configarr

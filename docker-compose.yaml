@@ -24,7 +24,7 @@ services:
   ##  https://github.com/qdm12/gluetun-wiki
   ###########################################################################
   gluetun:
-    image: qmcgaw/gluetun:latest@sha256:3c43ec327d7ab2b5f1dc798b92a7640de9a1e1b74a81c9a5143adb383c03d28b
+    image: qmcgaw/gluetun:latest@sha256:c7efbbfde069f96cb52a9ff423e9fd39e8816e71db1c65f9cc90492218198c01
     container_name: gluetun
     logging: *default-logging
     restart: always
@@ -76,7 +76,7 @@ services:
   ##  https://docs.linuxserver.io/images/docker-qbittorrent
   ###########################################################################
   qbittorrent:
-    image: lscr.io/linuxserver/qbittorrent:latest@sha256:afed7399d0f336ee22d6d011b3c8c50a44e3810f0af6e3c4083d79e566f1677a
+    image: lscr.io/linuxserver/qbittorrent:latest@sha256:5f60c84225b8798b5e5d80773b5f9788858062ae925984be76718bea912f32a7
     container_name: qbittorrent
     logging: *default-logging
     restart: unless-stopped
@@ -101,7 +101,7 @@ services:
   ##  https://docs.linuxserver.io/images/docker-sabnzbd
   ###########################################################################
   sabnzbd:
-    image: lscr.io/linuxserver/sabnzbd:latest@sha256:d225bbab93f54784c115a3b1d89711e469b1969c9f32aa6ebb11fb03b5804431
+    image: lscr.io/linuxserver/sabnzbd:latest@sha256:dfadf85afbfbc13e93454e6f281cfdfc0ede61f91430274c095d35905862466b
     container_name: sabnzbd
     logging: *default-logging
     restart: unless-stopped
@@ -125,7 +125,7 @@ services:
   ##  Sonarr / Radarr / Lidarr / Prowlarr
   ###########################################################################
   sonarr:
-    image: lscr.io/linuxserver/sonarr:latest@sha256:339814bbf50599ac3b59077c252f29833d0138b59a062d0e82ce37bdc7f04f86
+    image: lscr.io/linuxserver/sonarr:latest@sha256:d6bac2bcea29983e4588289bfcea8264639a7f2fce5d2a71af2c4283c15e9293
     container_name: sonarr
     logging: *default-logging
     restart: unless-stopped
@@ -149,7 +149,7 @@ services:
       - 127.0.0.1:${WEBUI_PORT_SONARR:?err}:8989
 
   radarr:
-    image: lscr.io/linuxserver/radarr:latest@sha256:044788f5508b7f67a3e0368cdd142c77c4d4cd5aec2efaba53e1a68b6b6231e7
+    image: lscr.io/linuxserver/radarr:latest@sha256:19c62708aa10459ab1a71261e0b3d4827f619a08a6b0d9b10deea854b587f25a
     container_name: radarr
     logging: *default-logging
     restart: unless-stopped
@@ -173,7 +173,7 @@ services:
       - 127.0.0.1:${WEBUI_PORT_RADARR:?err}:7878
 
   lidarr:
-    image: lscr.io/linuxserver/lidarr:latest@sha256:8fb40ada166dd1880cb1b166df5bcbb081107523f20ab60df05c313e2052a467
+    image: lscr.io/linuxserver/lidarr:latest@sha256:bf97a09d257a9b6545ffd6dc1d14ac9c1d87ad8a59e7ff18cc008ef20de9038a
     container_name: lidarr
     logging: *default-logging
     restart: unless-stopped
@@ -197,7 +197,7 @@ services:
       - 127.0.0.1:${WEBUI_PORT_LIDARR:?err}:8686
 
   prowlarr:
-    image: lscr.io/linuxserver/prowlarr:latest@sha256:45117ba8439e2337a92ffe38a451a4dafc0be771754d05d88cdf102419d09646
+    image: lscr.io/linuxserver/prowlarr:latest@sha256:1e7ebf860496bf38d1fd2886a8589ec13b833f56f41e5a02f2ced826292673ae
     container_name: prowlarr
     logging: *default-logging
     restart: unless-stopped
@@ -237,7 +237,7 @@ services:
   ##  Bazarr — subtitles
   ###########################################################################
   bazarr:
-    image: lscr.io/linuxserver/bazarr:latest@sha256:e0c5d45965242830c5eeddaafe9ae2b5e8ca3f6c01ecda9ee9364f550921dc50
+    image: lscr.io/linuxserver/bazarr:latest@sha256:492fc7168d647b0e01d4b1ebe4189f5d860aa67f58672cb91ea92bfd450831d9
     container_name: bazarr
     logging: *default-logging
     restart: unless-stopped
@@ -286,7 +286,7 @@ services:
   ##  https://getbindery.dev/
   ###########################################################################
   bindery:
-    image: ghcr.io/vavallee/bindery:latest@sha256:b88cc7a489d53d500ada7a3a43f326ed21efbb7e5336e38f3d427e351fc8cce8
+    image: ghcr.io/vavallee/bindery:latest@sha256:4384e85ff62ed4ffe7bb76b0e2401e61c7915d7d00db4b2bacc60de84754b359
     container_name: bindery
     logging: *default-logging
     restart: unless-stopped
@@ -311,7 +311,7 @@ services:
   ##  https://www.audiobookshelf.org/
   ###########################################################################
   audiobookshelf:
-    image: ghcr.io/advplyr/audiobookshelf:latest@sha256:60064c23f32fd9099fd39e82c5132c51701d1221135bbca04cd099b589e1edc3
+    image: ghcr.io/advplyr/audiobookshelf:latest@sha256:75bb72d40f0bc36791f24c3a1aef95cd4ddab3e1e39ad5eab9ea4fca91a9ef69
     container_name: audiobookshelf
     logging: *default-logging
     restart: unless-stopped
@@ -333,7 +333,7 @@ services:
   ##  https://github.com/aquantumofdonuts/mixarr
   ###########################################################################
   mixarr:
-    image: ghcr.io/aquantumofdonuts/mixarr:latest@sha256:ada72b19d7b73e84e2f162b60e627a5ca29c98332194d9dd464914efe2242f3d
+    image: ghcr.io/aquantumofdonuts/mixarr:latest@sha256:31f33647b1f996f98af8b14c43762669c5713846ca08bef0fa7c7cb57eb7413e
     container_name: mixarr
     logging: *default-logging
     restart: unless-stopped
@@ -353,7 +353,7 @@ services:
   ##  Declarative config sidecars
   ###########################################################################
   recyclarr:
-    image: ghcr.io/recyclarr/recyclarr:8@sha256:3e9c41b9ec29bbf65fe846864058730d321a21f7695d8c0d9437b73e34d50ad9
+    image: ghcr.io/recyclarr/recyclarr:9@sha256:a6fc5ce8b9597e05d525520812dfc9fad6e589929fc63de714ed3336894601eb
     container_name: recyclarr
     logging: *default-logging
     restart: unless-stopped
@@ -364,7 +364,6 @@ services:
       - ${FOLDER_FOR_DATA:?err}/recyclarr:/config
     environment:
       - TZ=${TIMEZONE:?err}
-      - CRON_SCHEDULE=@daily
     env_file: *arrstack-auto-env
     depends_on:
       - sonarr
@@ -372,7 +371,7 @@ services:
 
   configarr:
     profiles: ["tools"]
-    image: ghcr.io/raydak-labs/configarr:latest@sha256:48893921c607e96e40310d3ced50a92584667a84595dc9b782f523d46267f2e7
+    image: ghcr.io/raydak-labs/configarr:latest@sha256:92d7a73661c44c3a44f07927fec4ede1662a20045eb0195ed7eec4342395690f
     container_name: configarr
     logging: *default-logging
     restart: "no"
@@ -394,7 +393,7 @@ services:
   ##  https://docs.mealie.io/
   ###########################################################################
   mealie:
-    image: ghcr.io/mealie-recipes/mealie:latest@sha256:97e21ac96e9a8d1ee15aaf558ba3f14998936b9d6f334e40ebb4c6c2127dc12f
+    image: ghcr.io/mealie-recipes/mealie:latest@sha256:43e341f29ce3929e90ba3492e6f72046793bb18833d81138b0b0149903882392
     container_name: mealie
     logging: *default-logging
     restart: unless-stopped
@@ -484,7 +483,7 @@ services:
   ##  Homepage + Portainer
   ###########################################################################
   homepage:
-    image: ghcr.io/gethomepage/homepage:latest@sha256:019d8f063a7299e7c1c51ee4a70b692291809af3244894fbec2c2ac7d1f71b18
+    image: ghcr.io/gethomepage/homepage:latest@sha256:4a82cc6e2cd63d709039a9ea8827274751a1bb04575ef354b8f7295c1d5403b3
     container_name: homepage
     logging: *default-logging
     restart: unless-stopped
@@ -504,7 +503,7 @@ services:
       - mediastack
 
   portainer:
-    image: portainer/portainer-ce:latest@sha256:18616fff2998f8ca0e8ebe7f028658ae1682859cf43f212f81a849c1093ad639
+    image: portainer/portainer-ce:latest@sha256:5f54937b7cd8db38d917f529153ad77bdd79752fc6beef9b34b45c6ef305ab9f
     container_name: portainer
     logging: *default-logging
     restart: always
@@ -521,7 +520,7 @@ services:
   ###########################################################################
   tdarr:
     profiles: ["tdarr"]
-    image: ghcr.io/haveagitgat/tdarr:latest@sha256:5d340a7a603a9d1f55904ebca481fff5bb6222e741b636f798106a12ffd1f2ba
+    image: ghcr.io/haveagitgat/tdarr:latest@sha256:ed671e45a30d3d28ea0d29358953db17a61c7174990202015ee84f68dcbcdc34
     container_name: tdarr
     logging: *default-logging
     restart: unless-stopped
@@ -549,7 +548,7 @@ services:
 
   tdarr-node:
     profiles: ["tdarr"]
-    image: ghcr.io/haveagitgat/tdarr_node:latest@sha256:0b9a1a5217629930e4fe361047471c78f20a884bdd91f120960cca0a12613742
+    image: ghcr.io/haveagitgat/tdarr_node:latest@sha256:4487beb6578ebbdfdcc28e28320e5c02265af372356384df646a5a721f8f3c4b
     container_name: tdarr-node
     logging: *default-logging
     restart: unless-stopped

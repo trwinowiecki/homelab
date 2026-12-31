@@ -99,10 +99,9 @@ resources get reverted, which is the intended behaviour; change the blueprint an
 
 ## Updating
 
-Bump the pinned versions in `.env`, then redeploy:
+Bump the pinned versions in `versions.env`, then redeploy the server and, if Newt changed, the site:
 
 ```bash
 ./deploy.sh
+./site/deploy.sh
 ```
-
-Newt is updated by changing `NEWT_VERSION` in `site/.env` and running `docker compose up -d`.

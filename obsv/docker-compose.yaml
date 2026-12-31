@@ -8,7 +8,7 @@ x-logging: &default-logging
 
 services:
   victoria-logs:
-    image: victoriametrics/victoria-logs:v1.36.1@sha256:77de655798534241d3b6b9083de269721995046c68f85d5869855cb9e8e5a4a0
+    image: victoriametrics/victoria-logs:v1.57.0@sha256:371f181146fcf9c3797f9f0a5dbbde2acf202def80529c455b8e889875ab6e3a
     container_name: victoria-logs
     logging: *default-logging
     restart: unless-stopped
@@ -82,7 +82,7 @@ services:
       - LOG_WATCH_STATE=/var/lib/log-watch/state.json
 
   vmalert:
-    image: victoriametrics/vmalert:v1.117.0@sha256:d0b1012ffb57f05e6c850d4bd290e88986bfbafcc1a70b41016c863eb53f32ef
+    image: victoriametrics/vmalert:v1.159.0@sha256:def50f99c54475118ef0d03f0f06e0675fed67a90e7eb5bcf9ead2f12a0c795c
     container_name: vmalert
     logging: *default-logging
     restart: unless-stopped
@@ -121,7 +121,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
 
   dozzle:
-    image: amir20/dozzle:v8.14.2@sha256:780537a408fd8f3d6bd21aec44b23cc7fdf3387aafae57a3ddbdcd4d01026508
+    image: amir20/dozzle:v11.6.7@sha256:2bfe2e4a8616969a5a6e640a9c56919b11ac10257537d05ce4d250fede45a4b9
     container_name: dozzle
     logging: *default-logging
     restart: unless-stopped
@@ -137,9 +137,10 @@ services:
       - DOZZLE_HOSTNAME=ct100-arrstack
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /arrstack/obsv/dozzle:/data
 
   victoria-metrics:
-    image: victoriametrics/victoria-metrics:v1.117.0@sha256:2093194e9c28343d264bf7098b72eee0351658827c5059e4ee3716f6279531be
+    image: victoriametrics/victoria-metrics:v1.159.0@sha256:96d3d5b7f49e031b9fab57f4972ac792486fa0efa562bcc3b3113dffb6e1ea14
     container_name: victoria-metrics
     logging: *default-logging
     restart: unless-stopped
@@ -164,7 +165,7 @@ services:
       - library-exporter
 
   vmalert-metrics:
-    image: victoriametrics/vmalert:v1.117.0@sha256:d0b1012ffb57f05e6c850d4bd290e88986bfbafcc1a70b41016c863eb53f32ef
+    image: victoriametrics/vmalert:v1.159.0@sha256:def50f99c54475118ef0d03f0f06e0675fed67a90e7eb5bcf9ead2f12a0c795c
     container_name: vmalert-metrics
     logging: *default-logging
     restart: unless-stopped
@@ -183,7 +184,7 @@ services:
       - TZ=${TIMEZONE:?err}
 
   pve-exporter:
-    image: prompve/prometheus-pve-exporter:3.10.0@sha256:4867684c0a937716f11f770a32d32958bded507cf570fc334f774392afcb2f37
+    image: prompve/prometheus-pve-exporter:3.12.0@sha256:e49466559449074596e762dd09c9a76c9be9b6a1ffacf7bc8ceb827169cb180e
     container_name: pve-exporter
     logging: *default-logging
     restart: unless-stopped
