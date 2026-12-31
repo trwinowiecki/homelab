@@ -198,7 +198,10 @@ def remember_secret(env: dict[str, str], env_file: Path, name: str, value: str) 
     try:
         upsert_env_key(env_file, name, value)
     except OSError as exc:
-        print(f"WARN: could not write {name} to {env_file}: {exc}")
+        print(
+            f"WARN: could not write {name} to {env_file}: {exc} "
+            "(CIFS often denies writes from CT 104; SSD state file is the durable copy)"
+        )
     path = state_path(env)
     path.parent.mkdir(parents=True, exist_ok=True)
     upsert_env_key(path, name, value)
