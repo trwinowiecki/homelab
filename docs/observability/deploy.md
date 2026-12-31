@@ -29,7 +29,7 @@ Do not put those tokens in chat or in the example file.
 1. Validates `docker compose config` locally.
 2. rsyncs `obsv/` to `root@<pve-host>:/mnt/lxc_shares/metrion/config/obsv/`
    (CT 100 mounts that share at `/mnt/config`).
-3. `pct exec 100` to create `/arrstack/obsv/{victoria-logs,vector-buffer,victoria-metrics,grafana,grafana-provisioning,grafana-dashboards,log-watch}`
+3. `pct exec 100` to create `/arrstack/obsv/{victoria-logs,vector-buffer,victoria-metrics,grafana,grafana-provisioning,grafana-dashboards,log-watch,dozzle}`
    on the LXC SSD and `docker compose up -d --build`. Grafana data + dashboard YAML/JSON are uid `472`.
    Provisioning is copied off the CIFS share (`0770` `root:lxc_shares`) because Grafana cannot read that.
    `log-watch` pages Discord on error spikes and new error signatures (`obsv/log-alerts.yaml`).

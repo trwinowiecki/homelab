@@ -54,9 +54,8 @@ possible. The copy procedure is kept in [docs/runbooks/jellyfin-migrate.md](../r
 6. Runs `scripts/bootstrap/jellyfin.py` — plugin catalogs, installs, LDAP config, and
    encoding throttle/segment deletion.
 
-Image is `jellyfin/jellyfin:12.0` (official). linuxserver has not published 12.0; the
-compose file preserves the linuxserver volume layout (`/config` + `/config/data`) so
-bootstrap and the migrate tar mapping stay the same.
+Image is `jellyfin/jellyfin:12.4` (official). The compose file preserves the linuxserver
+volume layout (`/config` + `/config/data`) so bootstrap and the migrate tar mapping stay the same.
 
 ## Declarative config
 
@@ -67,8 +66,8 @@ bootstrap and the migrate tar mapping stay the same.
 | `jellyfin/plugin-config/*.xml` | Plugin settings under `config/data/plugins/configurations/` |
 | `jellyfin/ldap-auth.xml.tmpl` | same (bind token from `identity/.env`) |
 
-Plugins for 12.0: Fanart, File Transformation, Intro Skipper, LDAP-Auth. Media Bar and
-Ratings are omitted until authors ship 12.0 builds.
+Plugins for 12.x: Fanart, File Transformation, Intro Skipper, Media Bar, LDAP-Auth.
+Ratings stays omitted until a 12.x ABI build is published (current catalog is still 10.11).
 
 LDAP binds to Authentik's outpost at `<arrstack-host>:3389` (published from CT 100). Keep one
 local admin account as break-glass (not in `jellyfin_users`).

@@ -13,7 +13,7 @@ services:
   caddy:
     build:
       context: ./caddy
-    image: homelab-caddy-cloudflare:2.10.2
+    image: homelab-caddy-cloudflare:2.11.9
     container_name: caddy
     logging: *default-logging
     restart: unless-stopped
@@ -41,7 +41,7 @@ services:
   ##  Authentik — identity provider (OIDC, forward-auth, LDAP outpost)
   ###########################################################################
   postgresql:
-    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     container_name: authentik-postgresql
     logging: *default-logging
     restart: unless-stopped
@@ -61,7 +61,7 @@ services:
       - identity
 
   redis:
-    image: redis:alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3
+    image: redis:alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
     container_name: authentik-redis
     logging: *default-logging
     restart: unless-stopped

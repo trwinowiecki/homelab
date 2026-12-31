@@ -8,7 +8,7 @@ Personal Docker Compose configuration for a media automation stack, observabilit
 | --- | --- |
 | **pve** (`<pve-host>`) | Proxmox VE hypervisor; node_exporter, backup timer, thin-pool alerts |
 | **CT 100** arrstack (`<arrstack-host>`) | Media automation Docker stack + identity/obsv |
-| **CT 104** jellyfin-docker (`<jellyfin-host>`) | Jellyfin 12.0 (Docker Compose production) |
+| **CT 104** jellyfin-docker (`<jellyfin-host>`) | Jellyfin 12.4 (Docker Compose production) |
 | **CT 102** adguard (`<adguard-host>`) | AdGuard Home DNS + DHCP |
 | **CT 103** newt (`<newt-host>`) | Pangolin site connector |
 | **truenas** (`<truenas-host>`) | TrueNAS SCALE — media + config CIFS shares, ZFS snapshots, restic repo |

@@ -87,7 +87,7 @@ Library paths must stay `/mnt/media/...` (compose mounts `${FOLDER_FOR_MEDIA}:/m
 ```
 
 Bootstrap installs LDAP-Auth (server `<arrstack-host>`) and refreshes plugin config.
-Image is `jellyfin/jellyfin:12.0`.
+Image is `jellyfin/jellyfin:12.4`.
 
 ### 4. Verify on the clone
 

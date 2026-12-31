@@ -181,7 +181,7 @@ deploy_obsv() {
   # Data dirs live on the LXC SSD, not the CIFS share and not on pve.
   # Grafana provisioning is copied off CIFS because that share is 0770 and
   # Grafana runs as uid 472.
-  pct "mkdir -p ${OBSV_DATA}/victoria-logs ${OBSV_DATA}/vector-buffer ${OBSV_DATA}/victoria-metrics ${OBSV_DATA}/grafana ${OBSV_DATA}/grafana-provisioning ${OBSV_DATA}/grafana-dashboards ${OBSV_DATA}/log-watch && touch ${OBSV_DATA}/deploy-markers.log && touch /arrstack/config/arrstack.auto.env && chown -R ${PUID}:${PGID} ${OBSV_DATA}/victoria-logs ${OBSV_DATA}/vector-buffer ${OBSV_DATA}/victoria-metrics ${OBSV_DATA}/deploy-markers.log ${OBSV_DATA}/log-watch && chown -R 472:472 ${OBSV_DATA}/grafana ${OBSV_DATA}/grafana-provisioning ${OBSV_DATA}/grafana-dashboards"
+  pct "mkdir -p ${OBSV_DATA}/victoria-logs ${OBSV_DATA}/vector-buffer ${OBSV_DATA}/victoria-metrics ${OBSV_DATA}/grafana ${OBSV_DATA}/grafana-provisioning ${OBSV_DATA}/grafana-dashboards ${OBSV_DATA}/log-watch ${OBSV_DATA}/dozzle && touch ${OBSV_DATA}/deploy-markers.log && touch /arrstack/config/arrstack.auto.env && chown -R ${PUID}:${PGID} ${OBSV_DATA}/victoria-logs ${OBSV_DATA}/vector-buffer ${OBSV_DATA}/victoria-metrics ${OBSV_DATA}/deploy-markers.log ${OBSV_DATA}/log-watch ${OBSV_DATA}/dozzle && chown -R 472:472 ${OBSV_DATA}/grafana ${OBSV_DATA}/grafana-provisioning ${OBSV_DATA}/grafana-dashboards"
 
   echo "Syncing obsv/ → ${PVE_SSH}:${CONFIG_ON_PVE}/obsv/"
   run rsync -a --delete \
